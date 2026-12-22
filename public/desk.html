@@ -112,6 +112,13 @@ button.gold{font-weight:700}
 #performance small{color:var(--gold)}
 #performance label,#ready,#orderInfo{font-size:14px}
 #orderInfo{margin-top:8px}
+#tuning{display:flex;gap:14px 20px;align-items:center;flex-wrap:wrap;border-top:1px solid #354566;padding-top:12px;margin-top:14px}
+#tuning label{display:grid;min-width:0;gap:4px;flex:1 1 152px;color:#c8d6ef;font-weight:600}
+#tuning label:first-child{max-width:232px;flex-basis:190px}
+#tuning output{float:right;color:var(--aqua);font-variant-numeric:tabular-nums}
+#tuning input{accent-color:var(--aqua);width:100%;min-height:28px;margin:0;cursor:pointer}
+#flightHint{flex:2 1 238px;color:#ffdf99}
+#gapInfo{color:var(--aqua);font-size:13px;margin-top:6px}
 #ready{color:var(--aqua)}
 #performance .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(157px,100%),1fr));gap:10px;flex:1 1 328px;max-width:390px;min-width:0}
 .choices label{display:grid;gap:4px;min-width:0}
@@ -253,12 +260,20 @@ select option{background:#101c37;color:#f6f9ff}
 </div>
 <div class="options">
 <label id="liveOption" title="Uncheck to hide the corner dots for a fixed show. Explore scene needs tracking and turns them on." hidden><input type="checkbox" id="liveSnow" checked> Track with small dots</label>
-<label><input id="bellsOn" type="checkbox" checked> Jingle Bells on phones</label>
+<label><input id="bellsOn" type="checkbox" checked> <span id="soundLabel">Bells follow Santa</span></label>
 </div>
 <div class="showActions">
 <button id="explore" title="Move a display to explore the shared picture. Start a camera and connect 1–16 phones.">Explore scene</button><button id="previewShow">Silent preview</button><button id="checkPhones">Check order &amp; sound</button><button id="playShow" class="gold">▶ Play on phones</button><button class="danger" id="stopShow" hidden>Stop</button>
 </div>
 </div>
+<div id="tuning">
+<label><span>Screen gaps</span><select id="gaps"><option value="auto">Use camera</option><option value="touch">Touching</option><option value="custom">Custom</option></select></label>
+<label id="gapSlider" hidden><span>Gap <output id="gapValue" for="gapSize">20%</output></span><input type="range" id="gapSize" min="0" max="150" step="5" value="20"></label>
+<label id="speedSlider" hidden><span>Speed <output id="rateValue" for="rate">1×</output></span><input type="range" id="rate" min="50" max="150" step="10" value="100"></label>
+<label id="densitySlider" hidden><span><span id="densityName">Density</span> <output id="densityValue" for="density">100%</output></span><input type="range" id="density" min="50" max="150" step="10" value="100"></label>
+<p id="flightHint">The gold outline in Silent preview follows Santa. Bells pause between screens.</p>
+</div>
+<p id="gapInfo"></p>
 <p id="orderInfo"></p>
 <div id="showTrack" hidden><div id="showProgress"></div></div>
 </div>
@@ -313,5 +328,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=13"></script>
+<script type="module" src="/host.js?v=14"></script>
 </body></html>

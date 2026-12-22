@@ -1,14 +1,17 @@
+import {flightPlan,routeViews,onstage} from './flight.js?v=14'
 import {createKeyboard} from './keyboard.js?v=12'
 import {initLens} from './lens-host.js?v=11'
 import {detectBeacons,markerSize} from './beacons.js?v=13'
-import {roomMotion} from './room-motion.js?v=13'
+import {roomMotion} from './room-motion.js?v=14'
 import {snowMotion} from './snow-motion.js?v=13'
-import {arrange,lightColour,scoreShow} from './conduct.js?v=9'
-import {animateScene} from './scene.js?v=13'
+import {arrange,rotatedPins,lightColour,scoreShow} from './conduct.js?v=14'
+import {animateScene} from './scene.js?v=14'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
 import {program,decode,spots} from './sweep.js?v=2'
+const effects={snow:'Snowflakes',aurora:'Shooting stars',fireworks:'Bursts',lanterns:'Lanterns'}
+const settings={}
 const $ = id => document.getElementById(id)
 import QRCode from './qrcode.js'
 import {traceSketch} from './sketch.js'
@@ -91,11 +94,11 @@ async function adjustFlight(){
  const present=clients.filter(p=>f.members.has(p.id))
  const key=lineup(present)
  if(f.key===key || !present.length)return
- const box=arrange(present,f.positions,f.layout,'santa')
+ const box=arrange(present,rotatedPins(f.initial,present,f.positions),f.layout,'santa',f.gap)
  const views=Object.fromEntries(box.tiles.map(b=>[b.id,[b.x,b.y,b.w,b.h,b.ratio]]))
  f.pending=true
  try{
-   const r=await api('reframe',{rev:f.rev,views})
+   const r=await api('reframe',{rev:f.rev,views:routeViews(views)})
    if(f===flight && r.ok){
      f.key=key
      $('orderInfo').textContent='Flight adjusted · '+present.length+' active · '+box.tiles.map(b=>num(b.id)).join(' → ')
@@ -150,7 +153,7 @@ async function checkCorners(t){
 }
 function beginMotion(box,reply,initial,kind,tagged){
  if(tagged){
-   const motion=roomMotion(initial,box.tiles,pins,showLayout(),kind,views=>api('window',{views,rev:reply.rev}))
+   const motion=roomMotion(initial,box.tiles,pins,showLayout(),kind,views=>api('window',{views:kind==='santa'?routeViews(views):views,rev:reply.rev}),gapMode())
    moving={motion,start:reply.start,frame:-1,last:performance.now(),seen:0,tagged:true}
    scanStatus='Tracking corner lights'
    render()
@@ -234,7 +237,7 @@ function finish(){
  flight=null;moving=null;$('trackingInfo').textContent=''
  stopTheatre()
  busy=false;flash=0;scanning=false;candidates=[];scanStatus='';trackingAt=performance.now()+1300
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','playShow','explore','previewShow','checkPhones','liveSnow']) $(id).disabled=false
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','liveSnow']) $(id).disabled=false
  $('progress').textContent=''
  render()
 }
@@ -255,7 +258,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelect
 async function run(action,local=false) {
  if(!clients.length && !local){say('Scan the code and join from a phone first.');return}
  cancel();const t=task;busy=true;render()
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','playShow','explore','previewShow','checkPhones','liveSnow']) $(id).disabled=true
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','liveSnow']) $(id).disabled=true
  try {await action(t)}
  catch(e){if(t===task){fail(e)}}
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
@@ -834,6 +837,36 @@ function stopTheatre(){
  $('showProgress').style.width='0'
 }
 const showTitles={santa:'Santa flight',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
+function gapMode(){
+ if($('showKind').value==='lights')return 'touch'
+ return $('gaps').value==='custom'?Number($('gapSize').value)/100:$('gaps').value||'auto'
+}
+function tuning(kind){
+ return settings[kind]||{rate:1,density:1}
+}
+function controlsFor(kind){
+ const santa=kind==='santa',custom=gapMode()!=='touch'&&$('gaps').value==='custom'
+ $('tuning').hidden=kind==='lights'
+ $('soundLabel').textContent=santa?'Bells follow Santa':'Jingle Bells on phones'
+ $('flightHint').hidden=!santa
+ $('gapSlider').hidden=!custom
+ $('gapValue').textContent=$('gapSize').value+'%'
+ $('speedSlider').hidden=$('densitySlider').hidden=!effects[kind]
+ $('densityName').textContent=effects[kind]||'Density'
+ const {rate,density}=tuning(kind)
+ $('rateValue').textContent=rate+'×'
+ $('densityValue').textContent=Math.round(density*100)+'%'
+ $('gapInfo').textContent=custom?'Gap as a percentage of the short edge of a phone.':''
+}
+$('gaps').onchange=$('gapSize').oninput=showInfo
+$('density').oninput=$('rate').oninput=()=>{
+ settings[$('showKind').value]={rate:Number($('rate').value)/100,density:Number($('density').value)/100}
+ showInfo()
+}
+function explainGaps(box){
+ if(gapMode()!=='auto'||box.tiles.length<2)return
+ $('gapInfo').textContent=box.measured?box.spaces+(box.spaces===1?' gap':' gaps')+' in the preview · Use Custom to fine-tune the spacing.':'Scan the screens to measure gaps, or choose Custom.'
+}
 function showInfo(){
  const count=clients.length,ready=clients.filter(p=>p.sound===1).length
  $('previewShow').hidden=false
@@ -842,6 +875,7 @@ function showInfo(){
  $('ready').title=count?'Sound enabled on '+(clients.filter(p=>p.sound).map(p=>num(p.id)).join(', ')||'no phones'):''
  if(busy)return
  const kind=$('showKind').value
+ controlsFor(kind)
  $('liveOption').hidden=kind==='lights'
  $('explore').hidden=kind==='lights'
  $('explore').disabled=!stream||!count||count>16
@@ -851,7 +885,8 @@ function showInfo(){
    $('orderInfo').textContent=hints[kind]+' '+layouts[$('layout').value]
    return
  }
- const a=arrange(clients,pins,showLayout(),$('showKind').value)
+ const a=arrange(clients,pins,showLayout(),$('showKind').value,gapMode())
+ explainGaps(a)
  const seq=a.tiles.length<=10?a.tiles.map(p=>num(p.id)).join(' → '):count+' phones'
  $('orderInfo').textContent=(a.all?'Camera order':'Join order')+' · '+a.rows+(a.rows===1?' row':' rows')+' · '+seq
  if(kind==='santa' && a.rows>1)$('orderInfo').textContent+=' · Shared sky across rows'
@@ -866,14 +901,18 @@ function showLayout(){
     const pts=clients.map(p=>pins.get(p.id))
     if(pts.length>1 && pts.every(p=>p?.w) &&
       Math.max(...pts.map(p=>p.x))-Math.min(...pts.map(p=>p.x))<Math.max(...pts.map(p=>p.w))*.66)return 'stack'
-    return 'row'
+    if(pts.length<2||!pts.every(p=>p?.h))return 'row'
  }
  return chosen
 }
 $('liveSnow').onchange=$('layout').onchange=showInfo
-$('showKind').onchange=showInfo
+$('showKind').onchange=()=>{
+ const {rate,density}=tuning($('showKind').value)
+ $('rate').value=rate*100;$('density').value=density*100
+ showInfo()
+}
 $('checkPhones').onclick=()=>{
- const box=arrange(clients,pins,showLayout(),$('showKind').value)
+ const box=arrange(clients,pins,showLayout(),$('showKind').value,gapMode())
  run(async t=>{
    const cues=Object.fromEntries(box.tiles.map(({id},i)=>[id,[
      {...frame(0,i%2?'#90ecff':'#ffd573',false),place:{n:i+1,total:box.tiles.length},bells:{part:0,parts:1}},
@@ -924,7 +963,9 @@ function startPerformance(local,explore=false){
      const w=remote?.measurement.w||960,h=remote?.measurement.h||Math.round(w*frameHeight()/frameWidth())
      p.dot=markerSize(pins.get(p.id),w,h)
    }
-   const box=arrange(clients.length?clients:[{id:1,aspect:1778}],pins,showLayout(),kind)
+   const box=arrange(clients.length?clients:[{id:1,aspect:1778}],pins,showLayout(),kind,gapMode())
+   const plan=kind==='santa'?flightPlan(box.tiles):null
+   explainGaps(box)
    $('stopShow').hidden=false
    $('showTrack').hidden=explore
    $('stopShow').onclick=local?()=>{cancel();say('Preview stopped.')}:blackout
@@ -933,7 +974,7 @@ function startPerformance(local,explore=false){
      start=now()+400
    }else{
      say('Sending the show to '+box.tiles.length+(box.tiles.length===1?' phone…':' phones…'))
-     const cues=scoreShow(box.tiles,kind,music,$('track').checked)
+     const cues=scoreShow(box.tiles,kind,music,$('track').checked,tuning(kind),plan)
      const coded=tagged && canFollow() && box.all
      const live=coded || (kind==='snow' && stream && box.all && $('liveSnow').checked)
      if(coded)for(const {id,tag,dot} of initial)Object.assign(cues[id][0].scene,{live:true,tag,dot})
@@ -950,7 +991,7 @@ function startPerformance(local,explore=false){
      exploring=explore
      if(live)beginMotion(box,reply,initial,kind,coded)
      if(!coded && kind==='santa'){
-       flight={rev:reply.rev,start,key:lineup(initial),members:new Set(initial.map(p=>p.id)),positions:new Map(pins),layout:showLayout()}
+       flight={initial,rev:reply.rev,start,key:lineup(initial),members:new Set(initial.map(p=>p.id)),positions:new Map(pins),layout:showLayout(),gap:gapMode()}
        adjustFlight()
      }
    }
@@ -963,7 +1004,7 @@ function startPerformance(local,explore=false){
    }
    const elapsed=()=>now()-start
    const display=$('cinema')
-   if(local && kind!=='lights')stopProjection=animateScene(display,{kind,x:0,y:0,w:1,h:1,ratio:box.ratio},elapsed,true)
+   if(local && kind!=='lights')stopProjection=animateScene(display,{kind,x:0,y:0,w:1,h:1,ratio:box.ratio,...tuning(kind),...plan,tiles:box.tiles},elapsed,true)
    const parts=Math.min(8,box.tiles.length)
    const ctx=display.getContext('2d')
    let previous=-1,testAt=1750
@@ -973,12 +1014,16 @@ function startPerformance(local,explore=false){
        recordTest(title,(ms/1000).toFixed(1)+' s · '+(moving ? moving.seen+' in view':(flight?clients.filter(p=>flight.members.has(p.id)).length:box.tiles.length)+' phones'),testAt===1750)
        testAt+=2500
      }
+     if(local && plan && ms>=0){
+       const owner=box.tiles.find(b=>onstage(plan.passes[b.id],ms))
+       $('orderInfo').textContent=owner?'Santa · '+(clients.length?'Phone '+num(owner.id):'Single screen'):'Santa is between screens · Silence'
+     }
      const beat=Math.floor(ms/500)
      if(previous!==beat||previous===-1){
        previous=beat
        if(ms<0)say(title+' starts in '+Math.ceil(-ms/1000)+'…')
        else{
-         say((local?'Preview · ':'')+title+' · '+(Math.floor(ms/1000)+1)+' / 16 s'+(!local && music?' · Bells on phones':''))
+         say((local?'Preview · ':'')+title+' · '+(Math.floor(ms/1000)+1)+' / 16 s'+(!local && music?(plan?' · Bells follow Santa':' · Bells on phones'):''))
          if(kind==='lights' && local){
            display.hidden=false;display.width=1120;display.height=630
            for(const [i,tile] of box.tiles.entries()){

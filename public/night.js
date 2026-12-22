@@ -84,6 +84,7 @@ function burst(c,x,y,age,r,i){
  c.restore()
 }
 export function night(c,view,t,W){
+ const density=view.density||1
  const l=view.x*W,r=l+W*view.w
  const lanterns=view.kind==='lanterns',aurora=view.kind==='aurora'
  const g=c.createLinearGradient(0,0,0,1000)
@@ -106,8 +107,9 @@ export function night(c,view,t,W){
      for(let i=Math.floor(l/39);i<=r/39+1;i++)c.lineTo(i*39,708+j*110+75*sin(.44*i+j*4)-80*rand(i+123*j))
      c.lineTo(r+45,1150);c.fill()
    }
-   for(let i=0;i<4;i++){
-     const p=(t/5+i*.24)%1,x=(W+480)*p-120,y=130+520*p+90*cos(i*5)
+   const stars=Math.round(4*density)
+   for(let i=0;i<stars;i++){
+     const p=(t/5+i/stars)%1,x=(W+480)*p-120,y=130+520*p+90*cos(i*5)
      for(let j=0;j<58;j++){
        c.globalAlpha=(1-j/58)**2
        dot(c,x-j*4,y-j*2.6,5-j*.07,'#a6fff7')
@@ -115,7 +117,7 @@ export function night(c,view,t,W){
      c.globalAlpha=1;spark(c,x,y,23);glow(c,x,y,80,'#7cfafa',.4)
    }
  }else if(lanterns){
-   const n=Math.max(12,Math.ceil(W/73))
+   const n=Math.ceil(Math.max(12,W/73)*density)
    for(let i=-n;i<n*2;i++){
      const k=.22+.89*((i+n)%n/n)**2
      const x=((i*.6180339%1+1)%1+Math.floor(i/n))*W+52*sin(t*.7+i*3)
@@ -124,8 +126,8 @@ export function night(c,view,t,W){
      lantern(c,x,y,k,t,i)
    }
  }else{
-   for(let i=0;i<23;i++){
-     const age=t-(.68+Math.min(i,15)*.76+Math.max(0,i-15)*.43)
+   for(let i=0;i<23*density;i++){
+     const age=t-(.68+Math.min(i/density,15)*.76+Math.max(0,i/density-15)*.43)
      if(age<-.95||age>2.4)continue
      const x=W*(.12+.76*((i*.618034+.33)%1))
      if(x<l-540||x>r+540)continue

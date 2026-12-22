@@ -1,4 +1,4 @@
-type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,tag?:number,dot?:number,explore?:boolean}}
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,lanes?:number[],pass?:number[]}}
 type Note = {key:string,rev:number,at:number,midi:number}
 type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -11,6 +11,15 @@ const closed=()=>fail('This room is closed or the code is incorrect.',404)
 const denied=()=>fail('Only the host of this room can do that.',403)
 const liveFor=4*60*60*1000
 const windowMs=5500
+
+function validFlight(value:unknown):value is {lanes:number[],pass:number[]}{
+  if(!value || typeof value!=='object'||Array.isArray(value))return false
+  const {lanes,pass}=value as Record<string,unknown>
+  return Array.isArray(lanes)&&lanes.length>=2&&lanes.length<=200&&lanes.length%2===0&&
+    lanes.every((n,i)=>Number.isFinite(n)&&n>=0&&n<=1.00001&&(!(i%2)||(n>=.0001&&lanes[i-1]+n<=1.00001)))&&
+    Array.isArray(pass)&&pass.length<=400&&pass.length%2===0&&
+    pass.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=16000&&(!i||n>pass[i-1]))
+}
 
 function cleanCues(input:unknown): Record<string,Step[]> | null {
   if(!input || typeof input!=='object'||Array.isArray(input))return null
@@ -46,6 +55,16 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
            s.x<0 || s.y<0 || s.w<.0001 || s.h<.0001 || s.x+s.w>1.00001 ||
            s.y+s.h>1.00001 || s.ratio<.04 || s.ratio>32)return null
         safe.scene={kind:s.kind,x:s.x,y:s.y,w:s.w,h:s.h,ratio:s.ratio}
+        if(s.lanes!==undefined||s.pass!==undefined){
+          if(s.kind!=='santa'||!validFlight(s))return null
+          safe.scene.lanes=s.lanes
+          safe.scene.pass=s.pass
+        }
+        for(const key of ['rate','density'] as const){
+          if(s[key]===undefined)continue
+          if(!Number.isFinite(s[key])||s[key]<.5||s[key]>1.5)return null
+          safe.scene[key]=s[key]
+        }
         if(s.tag!==undefined || s.kind==='locate'){
           if(!Number.isInteger(s.tag)||s.tag<0||s.tag>=16)return null
           safe.scene.tag=s.tag
@@ -182,7 +201,9 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     // Notes are independent of the room show. A blackout invalidates every old note.
     const notes=act==='poll' && row.notes!=='[]' ? (JSON.parse(row.notes) as Note[])
       .filter(n=>n.rev===row.rev && n.at>now-1450 && n.at<=now+400) : undefined
-    return respond({id:row.id,rev:row.rev,cue,notes,drift:row.drift?JSON.parse(row.drift):undefined})
+    const drift=row.drift?JSON.parse(row.drift):undefined
+    const flight=drift && typeof drift.at(-1)==='object'?drift.pop():undefined
+    return respond({id:row.id,rev:row.rev,cue,notes,drift,flight})
   }
   if(typeof host!=='string' || !/^[0-9a-f]{48}$/.test(host))return denied()
   const owner=await db.prepare('SELECT rev,expires FROM rooms WHERE code=? AND owner=? AND expires>?').bind(room,host,now).first<{rev:number,expires:number}>()
@@ -237,8 +258,14 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     if(!Number.isSafeInteger(body.rev)||!views||typeof views!=='object'||Array.isArray(views)||Object.keys(views).length>100)
       return fail('Invalid position update.')
     for(const [id,v] of Object.entries(views)){
-      if(!/^[1-9][0-9]{0,6}$/.test(id)||!Array.isArray(v)||v.length!==(act==='move'?2:act==='window'?7:5)||
-         !v.every(n=>Number.isFinite(n)&&Math.abs(n)<=32))return fail('Invalid window.')
+      const size=act==='move'?2:act==='window'?7:5
+      if(!/^[1-9][0-9]{0,6}$/.test(id)||!Array.isArray(v)||
+         !v.slice(0,size).every(n=>Number.isFinite(n)&&Math.abs(n)<=32))return fail('Invalid window.')
+      if(v.length!==size){
+        const plan=v[size]
+        if(act==='move'||v.length!==size+1||!validFlight(plan))return fail('Invalid flight.')
+        v[size]={lanes:plan.lanes,pass:plan.pass}
+      }
       if(act==='reframe'||act==='window'){
         const [x,y,w,h,aspect]=v
         if(x<0||y<0||w<.0001||h<.0001||x+w>1.00001||y+h>1.00001||aspect<.04)return fail('Invalid crop.')

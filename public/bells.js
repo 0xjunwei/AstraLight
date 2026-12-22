@@ -50,7 +50,7 @@ function makeTone(ctx, soft) {
   return buffer
 }
 
-export function scheduleBells(ctx,when,part=0,parts=1) {
+export function scheduleBells(ctx,when,part=0,parts=1,output=ctx.destination) {
   if (!Number.isFinite(when) || when+16<=ctx.currentTime || ctx.state==='closed') return ()=>{}
   let tones=samples.get(ctx)
   if(!tones) {
@@ -59,7 +59,7 @@ export function scheduleBells(ctx,when,part=0,parts=1) {
   }
   const bus=ctx.createGain(), voices=new Set()
   const now=ctx.currentTime, end=when+16
-  bus.connect(ctx.destination)
+  bus.connect(output)
   bus.gain.setValueAtTime(1, Math.max(now,end-.12))
   bus.gain.linearRampToValueAtTime(0,end)
   for(const [tick,note,level,soft=false] of notes) {

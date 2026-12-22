@@ -130,8 +130,9 @@
   </section>
   <script type="module">
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=12';
-    import {scheduleBells} from './bells.js';
-    import {animateScene} from './scene.js?v=13';
+    import {scheduleBells} from './bells.js?v=14';
+    import {onstage} from './flight.js?v=14';
+    import {animateScene} from './scene.js?v=14';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
     const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
@@ -220,7 +221,7 @@
     }
     function stopAudio(s) {
       silenceKeys();
-      s.quiet?.();s.quiet=null;
+      s.quiet?.();s.quiet=null;s.route=null;
     }
     function stopShow(s) {
       s.inbox.stop();clearTimeout(s.fade);
@@ -235,21 +236,45 @@
       if(!bell || s.quiet || !soundReady() || document.hidden || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start, length=first.place?1350:16000;
       if(elapsed()>=length)return;
-      let cancelled=false,timer,end,quietSynth;
+      let cancelled=false,timer,end,quietSynth,gate,handoff;
+      const travelling=first.scene?.kind==='santa';
+      // Run the local track on the shared clock. Only open the speaker
+      // during our assigned intervals, even if the canvas drops frames.
+      function route(){
+        clearTimeout(handoff);
+        if(!travelling||cancelled||active!==s)return;
+        const ms=elapsed(),pass=first.scene.pass||[];
+        const audible=!document.hidden&&!s.offline&&onstage(pass,ms);
+        if(gate){
+          const gain=gate.gain,now=audioCtx.currentTime;
+          gain.cancelScheduledValues(now);
+          gain.setValueAtTime(gain.value,now);
+          gain.linearRampToValueAtTime(audible?1:0,now+.009);
+        }else if(canUsePlayer)player.muted=!audible;
+        const next=pass.find(t=>t>ms);
+        if(next!==undefined)handoff=setTimeout(route,Math.max(1,next-ms));
+      }
+      if(travelling)s.route=route;
       const quiet=()=>{
-        cancelled=true;clearTimeout(timer);clearTimeout(end);quietSynth?.();rewind();
+        cancelled=true;clearTimeout(timer);clearTimeout(end);clearTimeout(handoff);
+        quietSynth?.();gate?.disconnect();rewind();
+        if(canUsePlayer)player.muted=false;
       };
       s.quiet=quiet;
       const synth=()=>{
         if(cancelled || active!==s)return;
         if(audioCtx?.state==='running'){
           try{
-            quietSynth=scheduleBells(audioCtx,audioCtx.currentTime-elapsed()/1000,bell.part,bell.parts);
+            if(travelling){
+              gate=audioCtx.createGain();gate.gain.value=0;gate.connect(audioCtx.destination);route();
+            }
+            quietSynth=scheduleBells(audioCtx,audioCtx.currentTime-elapsed()/1000,
+              travelling?0:bell.part,travelling?1:bell.parts,gate||audioCtx.destination);
             if(first.place)end=setTimeout(()=>quietSynth?.(),Math.max(0,length-elapsed()));
             return;
           }catch{}
         }
-        $('soundChoice').checked=false;s.quiet=null;updateSound();controls();
+        quiet();$('soundChoice').checked=false;s.quiet=null;s.route=null;updateSound();controls();
       };
       if(!mediaReady)return synth();
       // Reuse the music element that was played explicitly on Join. A late
@@ -263,6 +288,7 @@
           mediaReady=false;updateSound();synth();
         };
         try{
+          route();
           player.currentTime=Math.max(0,elapsed()/1000);
           player.play().then(()=>{
             if(cancelled || active!==s)return;
@@ -286,10 +312,12 @@
         }
         audioCtx?.resume().then(()=>{if(active===s)updateSound()}).catch(()=>{});
       }catch{}
+      const flight=s.cue?.steps?.[0]?.scene?.kind==='santa' && Date.now()+s.offset<s.start+16000;
       function fallback(){
         if(active!==s || version!==soundVersion)return;
         mediaReady=false;mediaPending=false;updateSound();
         if(audioCtx?.state==='running'){
+          if(flight){scheduleAudio(s);return}
           const ctx=audioCtx,ping=ctx.createOscillator(),gain=ctx.createGain();
           ping.frequency.value=784;ping.connect(gain);gain.connect(ctx.destination);
           gain.gain.setValueAtTime(.0001,ctx.currentTime);
@@ -300,14 +328,14 @@
         }else controls();
       }
       if(!canUsePlayer)return fallback();
-      rewind();mediaPending=true;mediaReady=false;
+      rewind();player.muted=!!flight;mediaPending=true;mediaReady=false;
       try{
         player.play().then(()=>{
           if(active!==s || version!==soundVersion)return;
           mediaReady=true;mediaPending=false;updateSound();
           if(s.cue?.steps?.[0]?.bells && Date.now()+s.offset<s.start+(s.cue.steps[0].place?1350:16000)){
             rewind();scheduleAudio(s);
-          }else audition=setTimeout(rewind,1050);
+          }else if(flight){rewind();player.muted=false;}else audition=setTimeout(rewind,1050);
         }).catch(fallback);
       }catch{fallback()}
     }
@@ -405,7 +433,11 @@
           Object.assign(scene,{x,y,w,h,ratio});
         }
       }
+      if(scene?.kind==='santa'&&data.flight){
+        scene.lanes=data.flight.lanes;scene.pass=data.flight.pass;
+      }
       runScene(s);
+      s.route?.();
       if(Array.isArray(data.drift) && [2,7].includes(data.drift.length))s.stopScene?.move?.(...data.drift.slice(-2));
       scheduleAudio(s);render(s);
       if(data.notes?.length)s.fastUntil=Date.now()+12000;

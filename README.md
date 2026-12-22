@@ -28,7 +28,17 @@ After a scan, the conductor tunes phones from left to right. On four phones the 
 - **Tabletop lock** under Room view keeps each phone on its original part of the picture even while you move the camera. The animation and piano stay live. Switch it off to let individual displays pan again.
 - For the 16-second show, choose **Santa flight** and **Play on phones**. Switch off **Track with small dots** for a fixed layout without markers. Explore needs the markers and switches them on.
 
-Other shows include Northern lights, Lanterns, Fireworks and Bell wave. Draw a path on the room view or trace a bold line from paper to send a wave through the crowd.
+## Make the bells travel
+
+With **Bells follow Santa** enabled, the screen under Santa’s body plays *Jingle Bells*. The reindeer can reach the next phone first. The track keeps time silently across physical gaps and the next speaker picks up mid-song. The camera and conductor stay silent. On a grid the sleigh changes direction on each row.
+
+1. Scan the displays. Leave **Screen gaps** on **Use camera** for measured edge spacing. Automatic gaps are capped at twice the average short edge to limit outliers. Missing measurements default to touching edges.
+2. Choose **Silent preview**. The dark spaces represent the gaps. The gold outline shows which screen has the bells. If the spacing looks wrong, choose **Custom** to set a uniform gap as a percentage of the phones’ short edges, or **Touching** to close it.
+3. Choose **Play on phones**. For a static tabletop demo, enable **Tabletop lock**. A muted participant’s part stays silent. Timing may vary slightly with mobile latency and device audio output.
+
+[The flight planner](public/flight.js) samples the same path the phones draw, assigning a maximum of one speaker per 10 ms interval. Crop changes update those intervals without restarting the song.
+
+Snowfall, Northern lights, Lanterns and Fireworks each remember their speed and density settings while the desk is open. Use the sliders before a preview or performance. Bell wave follows the original music tempo. Draw a path on the room view or trace a bold line from paper to send a wave through the crowd.
 
 ## Run the local demo
 

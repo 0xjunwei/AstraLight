@@ -1,6 +1,7 @@
+import {pose,onstage} from './flight.js?v=14'
 import {displayMotion} from './display-motion.js?v=13'
 import {drawBeacons} from './beacons.js?v=13'
-import {night} from './night.js?v=10'
+import {night} from './night.js?v=14'
 import {drawWinter} from './winter.js?v=6'
 const sleigh=typeof Image==='function'?new Image():null
 if(sleigh)sleigh.src='/sleigh.svg?v=8'
@@ -9,11 +10,11 @@ const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
 
 // All clients evaluate the same snow at a shared time. The canvas clips a
 // window out of the world, so a flake leaving one row enters the next.
-function snowField(W,heavy){
+function snowField(W,heavy,density=1){
  let seed=5729
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  const flakes=[]
- for(let n=0;n<Math.min(3000,Math.max(130,W*(heavy ? .56 : .24)));n++){
+ for(let n=0;n<Math.min(3000,density*Math.max(130,W*(heavy ? .56 : .24)));n++){
    const depth=rand()**1.8
    flakes.push({x:rand()*W,y:rand()*1100-50,z:depth,phase:rand()*TAU,
      speed:(heavy?102:65)+depth*137,r:1.1+depth*3.6,crystal:heavy && depth>.83 && rand()<.38})
@@ -37,30 +38,29 @@ function spark(ctx,x,y,r){
  ctx.lineTo(x+r*.19,y+r*.2);ctx.lineTo(x,y+r);ctx.lineTo(x-r*.19,y+r*.2)
  ctx.lineTo(x-r*.82,y);ctx.lineTo(x-r*.19,y-r*.2);ctx.closePath();ctx.fill()
 }
-function fly(ctx,t,W,sky){
- // One connected team makes one crossing. Each display sees a cropped
- // section of the same flight, including the reins at the screen edges.
- const u=clamp((t-.4)/15.1,0,1)
- const width=Math.min(780,Math.max(580,W*.42),W*1.14)
- const height=width*275/605
- const x=-width+(W+width)*u
- const yAt=q=>402+Math.sin(q*TAU*1.24+.4)*Math.min(55,Math.max(9,105-height*.23))
- const y=yAt(u)
- ctx.save()
- for(let i=0;i<100;i++){
-   const age=(i+.5)/100, q=u-age*.13, a=i*13.341+t*2.5
-   const px=-width+(W+width)*q+width*.09+Math.cos(a*2)*age*38
-   const py=yAt(q)+height*.28+Math.sin(a)*age*53+age*age*40
+function fly(ctx,t,W,sky,lanes){
+ const {x,y,width,height,dir,angle,visible}=pose(t*1000,W/1000,lanes)
+ if(!visible)return
+ const k=width/780
+ ctx.save();ctx.translate(x,y);ctx.scale(dir,1)
+ ctx.rotate(.029*Math.cos(angle))
+ // A warm pulse travels with the rider and the same beat as the bells.
+ const beat=(.5+.5*Math.cos(t*Math.PI*4))**3
+ const radius=width*(.31+.08*beat)
+ const halo=ctx.createRadialGradient(0,0,0,0,0,radius)
+ halo.addColorStop(0,'#ffd5689e');halo.addColorStop(.55,'#ffad4330');halo.addColorStop(1,'#ffc45500')
+ ctx.fillStyle=halo;ctx.fillRect(-radius,-radius,radius*2,radius*2)
+ for(let i=0;i<84;i++){
+   const age=(i+.5)/84,a=i*13.341+t*2.5
+   const px=width*(-.19-age*.65)+Math.cos(a*2)*age*38*k
+   const py=height*.28+(Math.sin(a)*age*53+age*age*40)*k
    ctx.globalAlpha=(1-age)*(.74+.24*Math.sin(a*3))
    ctx.fillStyle=i%4?'#ffe183':'#ffffff'
-   spark(ctx,px,py,2.3+(1-age)*(i%5===0?11:4))
+   spark(ctx,px,py,k*(2.3+(1-age)*(i%5===0?11:4)))
  }
  ctx.globalAlpha=1
- if(sky && x<W){
-   ctx.translate(x+width/2,y)
-   ctx.rotate(.029*Math.cos(u*TAU*1.24+.4))
-   ctx.drawImage(sky,-width/2,-height/2,width,height)
- }
+ if(sky)ctx.drawImage(sky,-width*171/605,-height/2,width,height)
+ ctx.fillStyle='#fff3ae';spark(ctx,0,-height*.57,k*(9+beat*14))
  ctx.restore()
 }
 // A borderless repeating blue sky gives the camera a trackable surface,
@@ -136,7 +136,7 @@ function paintWorld(ctx,t,view,flakes,sprite){
  const wash=ctx.createLinearGradient(0,p*1400-410,0,p*1400)
  wash.addColorStop(0,'#52f5ff00');wash.addColorStop(.62,'#65f6ff2a');wash.addColorStop(1,'#52f5ff00')
  ctx.fillStyle=wash;ctx.fillRect(left,top,right-left,btm-top)
- fly(ctx,t,W,sprite)
+ fly(ctx,t,W,sprite,view.lanes)
  for(const f of flakes){
    const y=(f.y+50+t*f.speed)%1100-50
    if(y<top-30||y>btm+30)continue
@@ -164,7 +164,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
  const live=Number.isInteger(tag)
  const original=view
  const snow=view.kind==='snow', W=view.ratio*1000
- const flakes=snowField(snow?Math.max(500,W):W,snow)
+ const flakes=snowField(snow?Math.max(500,W):W,snow,view.density)
  const motion=displayMotion(),textures=snow?snowTextures():null
  let frame,stopped=false,currentSize='',sprite=null,last=-Infinity
  function resize(){
@@ -210,21 +210,36 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    last=stamp
    if(canvas.hidden)canvas.hidden=false
    resize()
-   const windowView={...view,x:view.x+dx,y:view.y+dy}
+   const windowView={...view,lanes:original.lanes,x:view.x+dx,y:view.y+dy}
    const w=canvas.width,h=canvas.height
-   const mark=()=>drawBeacons(ctx,w,h,tag,original.dot)
+   const mark=()=>{
+     if(preview && original.tiles?.length>1){
+       ctx.save();ctx.setTransform(1,0,0,1,0,0)
+       ctx.beginPath();ctx.rect(0,0,w,h)
+       for(const b of original.tiles)ctx.rect(b.x*w,b.y*h,b.w*w,b.h*h)
+       ctx.fillStyle='#050a18';ctx.fill('evenodd')
+       for(const b of original.tiles){
+         const hot=onstage(original.passes?.[b.id],ms)
+         ctx.lineWidth=hot?6:2;ctx.strokeStyle=hot?'#ffda74':'#92bcdf88'
+         ctx.strokeRect(b.x*w,b.y*h,b.w*w,b.h*h)
+       }
+       ctx.restore()
+     }
+     drawBeacons(ctx,w,h,tag,original.dot)
+   }
    if(locating || ms<0){
      ctx.setTransform(1,0,0,1,0,0)
      ctx.fillStyle='#060e25';ctx.fillRect(0,0,w,h)
      mark();return
    }
+   const seconds=ms/1000*(original.rate||1)
    if(snow){
-     blizzard(ctx,ms/1000,windowView,flakes,w,h,textures)
+     blizzard(ctx,seconds,windowView,flakes,w,h,textures)
      mark();return
    }
    if(special){
      ctx.setTransform(w/(W*view.w),0,0,h/(1000*view.h),-windowView.x*w/view.w,-windowView.y*h/view.h)
-     night(ctx,windowView,(original.explore&&view.kind==='fireworks'?ms%16000:ms)/1000,W)
+     night(ctx,windowView,view.kind==='fireworks'?seconds%16:seconds,W)
      mark();return
    }
    if(!sprite && sleigh?.complete && sleigh.naturalWidth){

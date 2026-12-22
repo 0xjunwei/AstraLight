@@ -1,6 +1,6 @@
 import {stableMap} from './stability.js?v=13'
 import {detectBeacons} from './beacons.js?v=13'
-import {arrange} from './conduct.js?v=9'
+import {arrange,rotatedPins} from './conduct.js?v=14'
 
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
 const round=x=>Math.round(x*10000)/10000
@@ -8,7 +8,7 @@ const signature=group=>group.map(p=>p.id+'@'+p.aspect).join(',')
 
 // Initial camera centres register the shared picture. Do not recalculate
 // its origin, width or row breaks when a participant simply moves.
-export function roomMotion(initial,tiles,pins,layout,kind,send){
+export function roomMotion(initial,tiles,pins,layout,kind,send,gap){
 
  const held=new Set(),tracks=new Map(),anchors=new Map(),members=new Map()
  for(const p of initial){
@@ -46,7 +46,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
    const nextKey=signature(group)
    if(group.length && key!==nextKey){
      key=nextKey
-     tiles=arrange(group,anchors,layout,kind).tiles
+     tiles=arrange(group,rotatedPins(initial,group,anchors),layout,kind,gap).tiles
      calibrate();dirty=true
    }
    const updates=detectBeacons(data,w,h,group,measurement)

@@ -123,3 +123,32 @@ test('explore stays interactive past 16 seconds and a note does not reset the cr
    assert.equal(reply.cue,undefined)
  }finally{Date.now=orig}
 })
+
+test('relay carries only the assigned bell intervals and validates live updates and show settings',async t=>{
+ const {arrange,scoreShow}=await import('../public/conduct.js')
+ const {routeViews}=await import('../public/flight.js')
+ const send=setup(t),{room,host}=await send('create')
+ const a={room,token:'1'.repeat(32)},b={room,token:'2'.repeat(32)}
+ await send('join',a);await send('join',b)
+ const {tiles}=arrange([{id:1,aspect:500},{id:2,aspect:500}],new Map(),'row','santa',.5)
+ const cues=scoreShow(tiles,'santa',true,false)
+ const {rev}=await send('paint',{room,host,cues,delay:1000})
+ assert.deepEqual((await send('poll',a)).cue.steps[0].scene.pass,[0,6400])
+ assert.deepEqual((await send('poll',b)).cue.steps[0].scene.pass,[9600,16000])
+ const views=routeViews({1:[0,0,.5,1,1,.1,0],2:[.5,0,.5,1,1,0,0]})
+ await send('window',{room,host,views,rev})
+ const move=await send('poll',{...b,seen:rev})
+ assert.deepEqual(move.flight.pass,[9600,16000])
+ assert.equal(move.drift.length,7)
+ assert.equal(move.cue,undefined)
+ views[1].at(-1).pass=[8000,3000]
+ await send('window',{room,host,views,rev},400)
+ const snow=scoreShow(tiles,'snow',false,false,{rate:.7,density:1.4})
+ await send('paint',{room,host,cues:snow,delay:1000})
+ const display=await send('poll',b)
+ assert.equal(display.cue.steps[0].scene.rate,.7)
+ assert.equal(display.cue.steps[0].scene.density,1.4)
+ assert.equal(display.flight,undefined)
+ snow[1][0].scene.density=25
+ await send('paint',{room,host,cues:snow,delay:1000},400)
+})

@@ -1,8 +1,72 @@
-import {leadAt} from './bells.js'
+import {leadAt} from './bells.js?v=14'
+import {flightPlan} from './flight.js?v=14'
 
-// Screen shape is reported by each participant. Use positions only to order
-// devices, then close the gaps between their edges to make a single canvas.
-export function arrange(phones,pins,layout,kind=''){
+// Reflow against the original scan. After rotation, the old width would
+// count part of the new screen as a gap. Keep the long edge constant.
+export function rotatedPins(initial,current,pins){
+ const result=new Map(pins)
+ for(const p of current){
+   const start=initial.find(q=>q.id===p.id)?.aspect/1000,end=p.aspect/1000
+   const pin=pins.get(p.id)
+   if(!pin?.w||!pin.h||!start||!end||(start<1)===(end<1))continue
+   result.set(p.id,{...pin,w:pin.w*Math.min(1,end)/Math.min(1,start),
+     h:pin.h*Math.max(1,start)/Math.max(1,end)})
+ }
+ return result
+}
+
+// Insert the space between lit edges, in the same units as the tiles.
+// Convert each axis separately because the camera frame is not square.
+function spaceRows(box,rows,pins,gap){
+ if(!gap || gap==='touch' || box.tiles.length<2)return box
+ if(gap==='auto'&&!box.all)return box
+ const tiles=new Map(box.tiles.map(b=>[b.id,{...b,w:b.w*box.ratio,x:b.x*box.ratio}]))
+ let measured=0,spaces=0
+ function between(a,b,axis,extent){
+   const l=tiles.get(a.id),r=tiles.get(b.id)
+   const unit=(Math.min(l.w,l.h)+Math.min(r.w,r.h))/2
+   if(gap!=='auto')return unit*gap
+   const p=pins.get(a.id),q=pins.get(b.id)
+   if(!p?.[extent]||!q?.[extent])return 0
+   const blank=q[axis]-p[axis]-(p[extent]+q[extent])/2
+   measured++
+   return Math.min(unit*2,Math.max(0,blank)*(l[extent]+r[extent])/(p[extent]+q[extent]))
+ }
+ let width=0,extraY=0
+ const groups=rows.map((row,i)=>{
+   if(i){
+     // Use the median vertical clearance of nearest-column neighbours.
+     const prev=rows[i-1]
+     const values=row.map(b=>{
+       const a=prev.reduce((p,q)=>Math.abs(b.x-q.x)<Math.abs(b.x-p.x)?q:p)
+       return between(a,b,'y','h')
+     }).sort((a,b)=>a-b)
+     const dy=values[Math.floor(values.length/2)]
+     if(dy>0)spaces++
+     extraY+=dy
+   }
+   let end=0
+   for(const [j,p] of row.entries()){
+     const tile=tiles.get(p.id)
+     const dx=j?between(row[j-1],p,'x','w'):0
+     if(dx>0)spaces++
+     tile.x=end+dx;tile.y+=extraY
+     end=tile.x+tile.w
+   }
+   width=Math.max(width,end)
+   return {row,end}
+ })
+ const height=1+extraY,ratio=Math.max(.04,Math.min(32,width/height))
+ for(const {row,end} of groups)for(const p of row){
+   const b=tiles.get(p.id)
+   b.x=(b.x+(width-end)/2)/width;b.w/=width
+   b.y/=height;b.h/=height;b.ratio=ratio
+ }
+ return {...box,tiles:[...tiles.values()],ratio,measured,spaces}
+}
+
+
+export function arrange(phones,pins,layout,kind='',gap='touch'){
  const screen=phones.map((p,i)=>{
    const pin=pins.get(p.id)
    return {id:p.id,x:pin?.x??(i+.5)/phones.length,y:pin?.y??.5,boxH:pin?.h||.24,
@@ -29,19 +93,23 @@ export function arrange(phones,pins,layout,kind=''){
    }
    for(const row of rows)row.sort(across)
  }else rows.push(all?screen.sort(across):screen)
- if(kind==='santa' && rows.length===1 && screen.length){
-   // Match the long edges, then centre landscape screens on the sleigh's
-   // flight path. One scale per display keeps circles and faces round.
-   const sizes=rows[0].map(p=>({id:p.id,w:Math.min(1,p.aspect),h:Math.min(1,1/p.aspect)}))
+ if(kind!=='lights' && rows.length===1 && screen.length){
+   // When we can see every screen, keep the camera's relative widths
+   // and use each device's aspect ratio to remove camera foreshortening.
+   const measured=gap==='auto'&&screen.every(p=>pins.get(p.id)?.w>0)
+   const sizes=rows[0].map(p=>{
+     const w=measured?pins.get(p.id).w:Math.min(1,p.aspect)
+     return {id:p.id,w,h:w/p.aspect}
+   })
    const width=sizes.reduce((n,p)=>n+p.w,0),height=Math.max(...sizes.map(p=>p.h))
    const ratio=Math.min(32,width/height)
    let x=0
    const tiles=sizes.map(p=>{
      const w=p.w/width,h=p.h/height
-     const tile={id:p.id,x,y:(1-h)*.4,w,h,ratio}
+     const tile={id:p.id,x,y:(1-h)*(kind==='santa'?.4:.5),w,h,ratio}
      x+=w;return tile
    })
-   return {tiles,ratio,all,rows:1}
+   return spaceRows({tiles,ratio,all,rows:1},rows,pins,gap)
  }
  const widths=rows.map(row=>row.reduce((v,p)=>v+p.aspect,0))
  const height=widths.reduce((v,w)=>v+1/w,0)
@@ -58,7 +126,7 @@ export function arrange(phones,pins,layout,kind=''){
    }
    y+=h
  }
- return {tiles,ratio,all,rows:rows.length}
+ return spaceRows({tiles,ratio,all,rows:rows.length},rows,pins,gap)
 }
 
 // Each palette has a different foreground and trail. Use continuous colours
@@ -75,7 +143,7 @@ export function lightColour(i,part,parts){
  if(!d)return parts===1 && i%2?trails[phrase]:primary[phrase]
  return d===1?trails[phrase]:night[phrase]
 }
-export function scoreShow(tiles,kind,bells,track){
+export function scoreShow(tiles,kind,bells,track,tuning={},plan=kind==='santa'?flightPlan(tiles):null){
  const parts=Math.min(tiles.length,8),cues={}
  for(const [i,{id,...box}] of tiles.entries()){
    const part=Math.floor(i*parts/tiles.length)
@@ -83,7 +151,11 @@ export function scoreShow(tiles,kind,bells,track){
      at:beat*500,color:lightColour(beat,part,parts),mark:beat===32&&track
    }))
    if(bells)steps[0].bells={part,parts}
-   if(kind!=='lights')steps[0].scene={kind,...box}
+   if(kind!=='lights'){
+     steps[0].scene={kind,...box,...(plan?{lanes:plan.lanes,pass:plan.passes[id]}:tuning)}
+     // The canvas covers the colour layer. Keep just the start and blackout.
+     steps.splice(1,31)
+   }
    cues[id]=steps
  }
  return cues
