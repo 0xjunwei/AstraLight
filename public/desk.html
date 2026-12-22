@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg">
+<title>AstraLights · Conductor</title>
+<style>
+:root{color-scheme:dark;--gold:#ffdb82;--aqua:#88e7ec;--text:#edf3ff;--muted:#a6b5d1;--edge:#283752;--panel:#0d172b;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 62% -10%,#162b50,transparent 60%),#060c1a;color:var(--text);min-height:100vh}
+main{width:min(1220px,96%);margin:auto;padding:24px 10px}
+header, .row, .strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.strip{justify-content:space-between}
+header{margin-bottom:20px}
+b.brand{letter-spacing:-1.5px;font-size:31px;line-height:1}
+.brand i{color:var(--gold);font-style:normal}
+small,.label{font-size:11px;letter-spacing:1.7px;font-weight:700;text-transform:uppercase;color:var(--muted)}
+small{color:var(--aqua)}
+h2,p{margin:0}
+h2{font-size:21px;letter-spacing:-.6px}
+p{color:var(--muted);font-size:14px}
+.layout{display:grid;grid-template-columns:258px minmax(0,1fr);gap:18px}
+aside,section,dialog{border:1px solid var(--edge);background:var(--panel);border-radius:20px;padding:19px}
+aside{display:flex;flex-direction:column;gap:12px}
+hr{width:100%;border:0;border-bottom:1px solid var(--edge);margin:5px 0}
+button,select{font:inherit;font-size:14px;font-weight:600;background:#182742;color:#edf3ff;border:1px solid #32466b;border-radius:10px;cursor:pointer;min-height:39px;max-width:100%;padding:8px 14px}
+button:hover{background:#253c63}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+button.gold{background:var(--gold);color:#161726;border-color:var(--gold)}button.gold:hover{background:#ffebba}
+button[aria-pressed=true]{border-color:var(--aqua);color:var(--aqua)}
+button.danger{border-color:#7f5368;color:#ffbec9;background:#301f35}
+button.text{padding:3px 6px;min-height:28px;color:var(--aqua);border:0;background:none}
+[hidden]{display:none!important}
+#qr{display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;background:white;align-self:center}
+#qr svg,#bigqr svg{width:100%;height:100%;display:block}
+#network{width:100%;font-weight:400;font-size:13px;padding:5px 8px}
+a{display:block;color:var(--aqua);overflow-wrap:anywhere;font-size:13px;text-decoration:none}
+a:hover{text-decoration:underline}
+#phones{max-height:230px;overflow:auto;display:flex;flex-wrap:wrap;gap:6px}
+#phones button{min-height:35px;padding:6px 9px;border-radius:25px;display:flex;align-items:center;gap:6px}
+#phones i{width:12px;height:12px;border-radius:50%;border:1px solid #8194ab}
+#phones button.active{border-color:var(--gold)}
+#cameraList{max-width:185px}
+#stage{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(ellipse at center,#142c53 0,#08132a 65%,#050c1b);border-radius:13px;margin-top:14px;aspect-ratio:16/9;touch-action:none;outline:1px solid #243554;cursor:crosshair}
+#stage:before{content:'';position:absolute;inset:0;background:radial-gradient(circle,#7084aa55 .85px,transparent 1px) 0 0/22px 22px;mask-image:linear-gradient(150deg,#000,transparent 50%,#000)}
+video,#remoteCam,#overlay,#intro{position:absolute;inset:0;width:100%;height:100%}
+video{object-fit:fill}
+#intro{display:grid;place-content:center;justify-items:center;text-align:center;padding:20px;pointer-events:none}
+#intro svg{height:clamp(66px,11vw,150px);width:100%}
+#intro h2{font-size:clamp(19px,2.3vw,30px);letter-spacing:-1px;margin:0 0 5px}
+#intro p{max-width:375px;color:#becce4}
+#hint{color:var(--aqua);margin:12px 0;min-height:21px}
+#paint{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#palette{display:flex;gap:7px;padding:4px}
+#palette button{width:26px;min-height:26px;padding:0;border:0;border-radius:50%;background:var(--c)}
+#palette button[aria-pressed=true]{outline:2px solid white;outline-offset:3px}
+#off{margin-left:auto}
+#actions{margin-top:11px}
+#astra{border-color:#7356a2;background:#342650;color:#eddfff}
+#progress{display:inline-block;color:var(--aqua);font-size:14px}
+#status{font-size:14px;color:var(--muted)}
+#status b{color:#f2f6ff}
+#music{font-size:13px;color:var(--muted)}
+input{accent-color:var(--gold)}
+dialog{color:var(--text);width:min(500px,94vw);box-shadow:0 36px 100px #000a}
+dialog::backdrop{background:#030916ce}
+dialog p,dialog canvas,dialog .row{margin:12px 0}
+dialog canvas{width:100%;max-height:45vh;object-fit:contain}#audit{max-height:94vh}#maps{max-height:none}
+#bigqr{max-width:min(65vh,100%);margin:14px auto;border-radius:14px;overflow:hidden}
+#file{display:block;width:100%;margin:14px 0}
+#err{color:var(--gold)}
+.note{font-size:12px;margin:12px 2px}
+@media (max-width:920px){.layout{grid-template-columns:205px minmax(0,1fr)}aside,section{padding:14px}#intro svg{height:72px}#intro p{font-size:12px}button,select{padding:7px 9px}}
+@media (max-width:740px){.layout{grid-template-columns:1fr}#qr{max-width:155px}#intro svg{height:52px}#intro h2{font-size:17px}header{gap:12px}main{width:100%}#intro p{max-width:250px}#cameraList{max-width:140px}}
+
+:root{font-size:16px}body{background:radial-gradient(ellipse at 62% -10%,#1b3051,transparent 62%),#080e1c}
+small,.label{font-size:.875rem;letter-spacing:1px}p{font-size:1rem}
+#music,a,.note{font-size:.875rem}
+
+#room{letter-spacing:.17em;text-align:center;font-size:1.45rem;color:var(--gold);line-height:1.3}
+#joinLink{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layout{grid-template-columns:260px minmax(0,1fr)}
+aside{min-width:0}
+#phones button{min-height:40px;padding:7px 12px}
+#hint{font-size:.96rem}
+#stage{max-height:60vh;max-width:100%;margin:14px auto 0}
+#stage.live{max-height:none}
+#palette button{width:30px;min-height:30px}
+button.gold{font-weight:700}
+#stage #intro p{font-size:1rem}
+#actions{gap:10px}
+@media(max-width:1050px){.layout{grid-template-columns:213px minmax(0,1fr)} #hint{font-size:.92rem}#progress{font-size:.87rem}}
+@media(max-width:740px){.layout{grid-template-columns:1fr}header{gap:14px}#stage #intro p{font-size:14px}#phones{max-height:115px}#room{text-align:left}#qr{max-width:180px}aside{gap:8px}}
+#boxLegend{font-size:13px;gap:8px 16px;color:var(--muted);margin-top:10px}
+#boxLegend b{display:inline-flex;gap:6px;align-items:center;font-weight:600}
+#boxLegend b:before{content:"";width:10px;height:13px;border:2px solid currentColor;border-radius:2px}
+#boxLegend b:first-child{color:#ffcf60}
+#boxLegend b:first-child:before{border-style:dashed}
+#boxLegend b:nth-child(2){color:#62ffc0}
+#scanDetails{white-space:pre-line;font-size:14px;line-height:1.65;color:var(--text);margin:6px 0}
+#viewOptions{margin-top:10px;gap:8px 16px;font-size:14px}
+#viewOptions label{cursor:pointer}
+#viewNote{font-size:13px;color:var(--muted)}
+#stage.live.dim #cam,#stage.live.dim #remoteCam{filter:brightness(.68) contrast(.94) saturate(1.22)}
+#stage.live.map #overlay{background:radial-gradient(circle,#86bcff28 .9px,transparent 1px) 0 0/22px 22px,radial-gradient(ellipse at center,#142c53 0,#08132a 65%,#050c1b)}
+#retry{border-color:#92723c;color:#ffdc85;background:#302718}
+#boxes,#track,#glare,#mapOnly{accent-color:var(--aqua);vertical-align:-1px}
+#cinema{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#060c1c;pointer-events:none}
+#performance{background:linear-gradient(109deg,#152444,#14203c 60%,#21234a);border:1px solid #39466b;border-radius:15px;padding:14px;margin:14px 0}
+#performance .row{margin-top:10px;gap:8px}
+#performance small{color:var(--gold)}
+#performance label,#ready,#orderInfo{font-size:14px}
+#orderInfo{margin-top:8px}
+#ready{color:var(--aqua)}
+#performance .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(157px,100%),1fr));gap:10px;flex:1 1 328px;max-width:390px;min-width:0}
+.choices label{display:grid;gap:4px;min-width:0}
+.choices label span{color:#becce5;font-size:13px;font-weight:600}
+#performance select,#cameraList{
+ -webkit-appearance:none;appearance:none;min-height:44px;text-align:left;
+ padding:9px 38px 9px 13px;line-height:1.4;border-color:#496086;color:#f6f9ff;
+ background:#101c37 url("/chevron.svg") no-repeat right 13px center / 14px 10px;
+ text-overflow:ellipsis;transition:border-color .15s,background-color .15s
+}
+#performance select{width:100%}
+#performance select:hover:enabled,#cameraList:hover:enabled{background-color:#192d50;border-color:var(--aqua)}
+select:disabled{cursor:default;opacity:.6}
+select option{background:#101c37;color:#f6f9ff}
+#performance .options{display:grid;gap:6px;align-self:end;min-height:44px;align-content:center}
+#performance .options label{display:flex;align-items:center;gap:7px;cursor:pointer}
+#performance .options input{margin:0;accent-color:var(--gold);width:16px;height:16px}
+#performance .showActions{display:flex;gap:8px;flex-wrap:wrap;align-self:end}
+#performance .showActions button{min-height:44px}
+#performance .showControls{gap:12px 16px;align-items:end}
+@media(max-width:1050px){#performance .choices{max-width:none}}
+@media(forced-colors:active){#performance select,#cameraList{appearance:auto;background-image:none;padding-right:8px}}
+#performance button{padding:8px 12px}
+#showTrack{background:#405079;height:4px;overflow:hidden;border-radius:4px;margin-top:10px}
+#showProgress{background:#ffdc83;width:0;height:100%;transition:width 80ms linear}
+@media(max-width:540px){#performance select{flex-grow:1}#performance .row{gap:6px}}
+#testSheet{width:min(94vw,1340px);max-height:95vh}
+#testFrames{max-height:70vh;display:block;margin:12px auto}
+#testSheet p{font-size:14px;color:var(--muted)}
+#captureTest{accent-color:var(--aqua)}
+#shareStatus{color:#ffdc83;font-size:14px;font-weight:600}
+#shareDialog{max-width:min(92vw,490px)}
+#pairCode{display:block;font:600 20px monospace;color:white;border:1px solid #526589;border-radius:10px;width:100%;padding:12px;margin:6px 0 12px;background:#09142b;text-transform:uppercase}
+#shareError{color:#ffbdce}
+#shareDialog a{color:var(--aqua)}
+#lensQR{width:min(310px,46vh,100%);margin:14px auto}#lensQR svg{display:block;width:100%;border-radius:12px}
+#lensStatus,#pairNote{color:var(--aqua);font-size:.9rem;margin:8px 0}
+#phoneCamera{color:var(--aqua)}
+</style>
+</head>
+<body>
+<main>
+<header><div class="row"><b class="brand"><i>✦</i> AstraLights</b> <span style="margin-left:12px" class="label">Conductor</span></div><div class="row"><span id="status">Starting…</span><button class="danger" id="reset">Blackout · Esc</button><button class="text" id="end">End room</button></div></header>
+<div class="layout">
+<aside>
+<small>Invite</small>
+<h2>Join the lights</h2>
+<p>Scan with mobile data or Wi-Fi, then tap Join the lights.</p>
+<button id="qr" title="Enlarge QR code" aria-label="Enlarge QR code"></button>
+<strong class="room" id="room"></strong>
+<a id="joinLink" target="_blank" rel="noopener"></a>
+<button id="copy">Copy invite link</button>
+<hr>
+<div class="strip"><small>Phones</small><button class="text" id="clearMap">Clear pins</button></div>
+<div id="phones"></div>
+<p>Pick a number to light that screen, then click its position in the room to place a pin.</p>
+</aside>
+<section>
+<div class="strip"><div><small>Locate</small><h2>Room view</h2></div><div class="row">
+<select id="cameraList" aria-label="Camera" hidden></select><button id="camera">Start camera</button><button id="phoneCamera">Phone camera</button>
+<button id="locate" class="gold">Quick scan</button></div></div>
+<div class="row" id="viewOptions" hidden>
+<label><input type="checkbox" id="glare"> Reduce glare</label>
+<label><input type="checkbox" id="mapOnly"> Map only</label>
+<span id="viewNote"></span>
+</div>
+<div id="lensStatus" role="status" hidden></div><div id="stage">
+<video id="cam" autoplay muted playsinline hidden></video><canvas id="remoteCam" hidden></canvas>
+<div id="intro">
+<svg viewBox="0 0 400 150" fill="none" aria-hidden="true">
+<defs><path id="spark" d="M0 -58 Q4 -6 45 0 Q4 6 0 58 Q-4 6 -45 0 Q-4 -6 0 -58Z"/></defs>
+<ellipse cx="200" cy="75" rx="125" ry="38" transform="rotate(-15 200 75)" stroke="#5d8eff" stroke-width="1.2" opacity=".7"/>
+<use href="#spark" transform="translate(200 75)" fill="#ffde89"/>
+<use href="#spark" transform="translate(281 36) scale(.35)" fill="#84edff"/>
+<use href="#spark" transform="translate(99 112) scale(.2)" fill="#9ad4ff"/>
+<use href="#spark" transform="translate(136 42) scale(.14)" fill="#95c5ff"/>
+<circle cx="319" cy="100" r="2.7" fill="#79b8ff"/><circle cx="74" cy="60" r="2" fill="#ffdb82"/>
+</svg>
+<h2>Make the room your canvas</h2>
+<p>Play a wave in join order, or start the camera and scan the screens to use their positions.</p>
+</div>
+<canvas id="overlay"></canvas><canvas id="cinema" hidden></canvas>
+</div>
+<div id="boxLegend" class="row" hidden><b>Unconfirmed</b><b>Mapped</b><span id="boxStatus"></span></div>
+<p id="hint" role="status">Invite two or more people to try a wave. One phone is enough to test a colour.</p>
+<div class="row" style="margin:6px 0 12px">
+<label style="font-size:14px"><input type="checkbox" id="boxes" checked> Show boxes</label>
+<label style="font-size:14px"><input type="checkbox" id="track"> Follow between shows</label>
+<button id="retry" hidden>Retry missed</button>
+<button class="text" id="locateOne">Find one phone</button>
+<button class="text" id="review">Scan report</button>
+<label style="font-size:14px" id="captureLabel" hidden><input type="checkbox" id="captureTest"> Capture test frames</label>
+<button class="text" id="openShare">Share test view</button>
+<button class="danger" id="stopShare" hidden>Stop sharing</button>
+<span id="shareStatus" role="status"></span>
+<button class="text" id="viewTest" hidden>View test frames</button>
+<span id="trackingInfo" style="font-size:14px;color:var(--muted)"></span>
+</div>
+<div id="performance">
+<div class="strip"><small>✦ Christmas show</small><span id="ready"></span></div>
+<div class="row showControls">
+<div class="choices">
+<label><span>Show</span><select id="showKind" aria-label="Christmas show"><option value="santa">Santa flight</option><option value="snow">Snowfall</option><option value="aurora">Northern lights</option><option value="lanterns">Lanterns</option><option value="fireworks">Fireworks</option><option value="lights">Bell wave</option></select></label>
+<label><span>Phone layout</span><select id="layout" aria-label="Phone arrangement"><option value="auto">Auto layout</option><option value="row">One row</option><option value="stack">Stacked</option><option value="grid">Grid</option></select></label>
+</div>
+<div class="options">
+<label id="liveOption" title="Four small coloured corner lights let the camera track up to 16 phones during the show." hidden><input type="checkbox" id="liveSnow" checked> Follow phones live</label>
+<label><input id="bellsOn" type="checkbox" checked> Jingle Bells on phones</label>
+</div>
+<div class="showActions">
+<button id="previewShow">Silent preview</button><button id="checkPhones">Check order &amp; sound</button><button id="playShow" class="gold">▶ Play on phones</button><button class="danger" id="stopShow" hidden>Stop</button>
+</div>
+</div>
+<p id="orderInfo"></p>
+<div id="showTrack" hidden><div id="showProgress"></div></div>
+</div>
+<hr>
+<div class="strip" style="margin:12px 0"><small>Conduct</small><label id="music"><input type="checkbox" id="sound"> Phone bells during waves</label></div>
+<div id="paint"><div id="palette"></div><button id="all">Light all</button><button id="wave">Wave right</button><button id="reverse" aria-label="Right to left wave">Wave left</button><button id="off">Clear light</button></div>
+<div id="actions" class="row"><button id="draw" aria-pressed="false">Draw path</button><button id="astra">Paper sketch</button><button class="gold" id="play">Play path</button><span id="progress"></span></div>
+</section></div>
+<p class="note">Keep the camera still and the phones awake.  The relay sends timed colours. A paired phone sends encrypted camera snapshots to this conductor. Share test view lets a separate viewer see snapshots. Paper sketches stay local.</p>
+</main>
+<dialog id="pairCamera" aria-labelledby="pairTitle">
+<div class="strip"><h2 id="pairTitle">Use a phone camera</h2><button onclick="this.closest('dialog').close()">Cancel</button></div>
+<p>Scan with your camera phone. Tap <strong>Start rear camera</strong> and allow access. Hold it sideways for a wider view.</p>
+<div id="lensQR"></div>
+<p id="pairNote" role="status"></p>
+<button id="copyCamera" disabled>Copy private camera link</button>
+<p>Keep this QR private. The phone sends encrypted snapshots here over Wi-Fi or mobile data. No microphone. Use the invite QR for participants.</p>
+</dialog>
+<dialog id="invite"><div class="strip"><h2>Scan to join</h2><button onclick="this.closest('dialog').close()">Close</button></div><div id="bigqr"></div><p id="bigurl"></p></dialog>
+<dialog id="shareDialog">
+<div class="strip"><h2>Share test view</h2><button type="button" onclick="this.closest('dialog').close()">Cancel</button></div>
+<p>For up to 3 minutes, the paired viewer can see camera snapshots, tracking boxes and show status. No audio or other windows are shared.</p>
+<p>Only share with someone you trust. The relay replaces the encrypted image each time. Stop sharing or hide this tab to end the session.</p>
+<form id="shareForm">
+<label for="pairCode">Code from the <a href="/watch.html" target="_blank" rel="noopener">test viewer</a></label>
+<input autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX" id="pairCode" required maxlength="25">
+<button type="submit" class="gold" id="startShare">Start sharing for 3 min</button>
+<p id="shareError" role="status"></p>
+</form></dialog>
+<dialog id="testSheet">
+<div class="strip"><h2 id="testName">Test frames</h2><button onclick="this.closest('dialog').close()">Close</button></div>
+<canvas id="testFrames"></canvas>
+<div class="strip"><p>Only on this device. The next test replaces these frames.</p><button id="deleteTest">Delete frames</button></div>
+</dialog>
+<dialog id="audit">
+<div class="strip"><h2>Review the scan</h2><button onclick="this.closest('dialog').close()">Close</button></div>
+<p>The diagram shows the last scan and any recent movement. Camera images stay on this device.</p>
+<div id="scanDetails"></div>
+<canvas id="maps"></canvas>
+<p id="report"></p>
+
+</dialog>
+<dialog id="sketch">
+<div class="strip"><h2>Trace a paper sketch</h2><button id="closeSketch">Close</button></div>
+<p>Draw one thick black line on plain white paper. Choose a photo, or hold the paper close enough to fill the camera view and capture the centre square.</p>
+<input id="file" type="file" accept="image/*" aria-label="Sketch image">
+<button id="snap">Capture centre square</button>
+<canvas id="photo" hidden></canvas>
+<p>Fill the capture area with your paper. The outline is traced on this device.</p>
+<p id="err" role="status"></p>
+<button class="gold" id="submit" disabled>Trace line</button>
+</dialog>
+<dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
+
+<script type="module" src="/host.js?v=11"></script>
+</body></html>

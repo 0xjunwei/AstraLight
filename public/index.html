@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AstraLight · One room, many lights</title>
+<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/home.css">
+</head>
+<body><main>
+<header><div class="brand"><img src="/favicon.svg" width="44" height="44" alt="">AstraLights</div>
+<span class="tag">✦ &nbsp; Live light shows</span></header>
+<section>
+<div class="intro">
+<h1>One room.<br><em>Many lights.</em></h1>
+<p>Turn a crowd of phones into a light show. Everyone can join on mobile data or Wi-Fi.</p>
+<div class="start">
+<button class="make" id="make">Host a light show</button>
+<div id="resume"></div>
+<div class="divider"><span></span>or join a room<span></span></div>
+<form>
+<label><input autocapitalize="characters" autocomplete="off" aria-label="Six-character room code" placeholder="Room code" maxlength="6" required></label>
+<button type="submit">Join</button>
+</form>
+<div role="alert" id="error"></div>
+</div></div>
+<img class="sky" src="/sky.svg" alt="">
+</section>
+<footer><span>Scan the host’s QR code to skip typing.</span><span>Works in your browser</span></footer>
+</main>
+<script type="module">
+const make=document.querySelector('#make'),error=document.querySelector('#error')
+try{
+ const data=JSON.parse(sessionStorage.getItem('al-host'))
+ if(data?.expires>Date.now()){
+   const link=document.createElement('a')
+   link.href='/desk.html'
+   link.textContent='Return to room '+data.room
+   document.querySelector('#resume').append(link)
+ }
+}catch{}
+make.onclick=async()=>{
+ make.disabled=true
+ try{
+   const response=await fetch('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({act:'create'})})
+   const data=await response.json()
+   if(!response.ok||!data.host)throw Error()
+   sessionStorage.setItem('al-host',JSON.stringify(data))
+   location.assign('/desk.html')
+ }catch{
+   error.textContent='Could not start the room. Check the server and allow site storage.'
+   make.disabled=false
+ }
+}
+const input=document.querySelector('input')
+input.oninput=()=>{input.value=input.value.toUpperCase().replace(/[^A-Z0-9]/g,'');error.textContent=''}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ if(input.value.length===6)location.assign('/join.html?room='+encodeURIComponent(input.value))
+ else error.textContent='Enter all six characters of the room code.'
+}
+</script>
+</body></html>

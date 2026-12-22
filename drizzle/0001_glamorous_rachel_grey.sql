@@ -1,0 +1,1 @@
+ALTER TABLE `phones` ADD `sound` integer DEFAULT 0 NOT NULL;

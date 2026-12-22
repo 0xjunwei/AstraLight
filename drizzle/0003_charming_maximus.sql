@@ -1,0 +1,1 @@
+ALTER TABLE `rooms` ADD `drift` text DEFAULT '{}' NOT NULL;

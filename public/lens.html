@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#080e1c">
+<title>AstraLights · Room camera</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eff6ff;background:radial-gradient(ellipse at 30% 0,#153257,#080e1c 70%);font:16px/1.48 system-ui;min-height:100svh;display:grid;place-items:center}
+main{width:min(100%,590px);padding:24px}small{color:#ffdb82;font-weight:750;letter-spacing:.14em}
+h1{font-size:clamp(26px,7vw,40px);line-height:1.08;letter-spacing:-.04em;margin:24px 0 12px}
+p,label{color:#bbcae0}video{width:100%;max-height:54svh;object-fit:contain;background:#020616;border-radius:16px}
+button{background:#ffdb82;border:0;border-radius:14px;padding:15px;font:inherit;font-weight:750;width:100%;margin-top:14px;color:#09142a}
+button:disabled{opacity:.65}#status{color:#88e7ec;font-weight:600;overflow-wrap:anywhere}#stop{background:#ffe2dd}
+input{accent-color:#88e7ec;width:18px;height:18px;vertical-align:middle}body.live h1,body.live #intro{display:none}
+@media(orientation:landscape) and (max-height:600px){body.live main{display:grid;grid-template-columns:2fr 1fr;width:100%;gap:12px;align-items:center}video{grid-row:1/4;max-height:85svh}p{margin:0}}
+</style></head>
+<body><main>
+<small>✦ ASTRALIGHTS &nbsp; / &nbsp; CAMERA</small>
+<h1>Frame the room</h1>
+<div id="intro"><p>Use your rear camera to send encrypted snapshots to the paired conductor. No audio. Keep this page open and aim only at people who agree to be in view.</p>
+<p>For a wide room, hold the phone sideways before you start. Keep it steady through the show.</p>
+<label><input type="checkbox" id="save"> Use less mobile data</label></div>
+<video id="video" playsinline autoplay muted hidden></video>
+<p id="status" role="status">Checking camera link…</p>
+<button id="start" disabled>Start rear camera</button>
+<button id="stop" hidden>Stop camera</button>
+</main><script type="module" src="/lens.js?v=11"></script></body></html>

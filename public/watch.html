@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>AstraLights · Test viewer</title>
+<style>
+*{box-sizing:border-box}body{color:#f4f7ff;background:#080e1c;font:16px/1.45 system-ui;margin:auto;max-width:1200px;padding:18px}
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;border-bottom:1px solid #273d60;padding-bottom:14px}
+h1{font-size:22px;letter-spacing:-.6px;margin:0}b{color:#ffdc83}button{margin-left:auto;color:#fff;background:#2d1932;border:1px solid #ad5a76;border-radius:10px;min-height:40px;padding:6px 14px;font:inherit;cursor:pointer}
+#state{color:#88e7ec}#welcome{text-align:center;padding:10vh 12px}#code{font:700 clamp(23px,6vw,52px) monospace;letter-spacing:.04em;color:#ffdc83}
+#buffer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}canvas{width:100%;display:block;border-radius:8px}
+#live{max-height:58vh;object-fit:contain;margin:12px auto 0}p{color:#b5c9e3}[hidden]{display:none!important}
+</style></head><body>
+<header><h1><b>✦</b> AstraLights · Test viewer</h1><span id="state">Opening…</span><button id="close">Close viewer</button></header>
+<section id="welcome"><h2>Pair the conductor</h2><div id="code"></div><p>Start the camera on the Mac, choose Share test view and enter this code.<br>Keep this tab open. Sharing ends after three minutes.</p></section>
+<main hidden id="stage"><canvas id="live"></canvas><div id="buffer"></div></main>
+<script type="module" src="/watch.js"></script></body></html>

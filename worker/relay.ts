@@ -1,0 +1,255 @@
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,tag?:number}}
+type GuestState = {id:number,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('')
+const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>ALPHABET[n%ALPHABET.length]).join('')
+const respond=(body:object,status=200)=>Response.json({...body,now:Date.now()},{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}})
+const fail=(error:string,status=400)=>respond({error},status)
+const off={at:0,color:'#030710',mark:false}
+const closed=()=>fail('This room is closed or the code is incorrect.',404)
+const denied=()=>fail('Only the host of this room can do that.',403)
+const liveFor=4*60*60*1000
+const windowMs=5500
+
+function cleanCues(input:unknown): Record<string,Step[]> | null {
+  if(!input || typeof input!=='object'||Array.isArray(input))return null
+  const entries=Object.entries(input)
+  if(entries.length>100)return null
+  const out:Record<string,Step[]>={}
+  for(const [id,steps] of entries){
+    if(!/^[1-9][0-9]{0,6}$/.test(id)||!Array.isArray(steps)||steps.length<1||steps.length>36)return null
+    let prev=-450
+    out[id]=[]
+    for(const step of steps){
+      if(!step||!Number.isInteger(step.at)||step.at<prev+450||step.at>45000||(!out[id].length && step.at!==0)
+        ||typeof step.color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(step.color)||typeof step.mark!=='boolean')return null
+      const safe:Step={at:step.at,color:step.color,mark:step.mark}
+      // Select one of the built-in bell parts. Never forward arbitrary sound
+      // sources, volume levels or instructions from a conductor.
+      if(step.bells!==undefined){
+        const b=step.bells
+        if(step.at!==0 || !b || !Number.isInteger(b.parts) || b.parts<1 || b.parts>8 ||
+           !Number.isInteger(b.part) || b.part<0 || b.part>=b.parts)return null
+        safe.bells={part:b.part,parts:b.parts}
+      }
+      if(step.place!==undefined){
+        const p=step.place
+        if(step.at!==0 || !p || !Number.isInteger(p.total) || !Number.isInteger(p.n) ||
+           p.total<1 || p.total>100 || p.n<1 || p.n>p.total)return null
+        safe.place={n:p.n,total:p.total}
+      }
+      if(step.scene!==undefined){
+        const s=step.scene
+        if(step.at!==0 || !s || !['locate','santa','snow','aurora','lanterns','fireworks'].includes(s.kind) ||
+           ![s.x,s.y,s.w,s.h,s.ratio].every(Number.isFinite) ||
+           s.x<0 || s.y<0 || s.w<.0001 || s.h<.0001 || s.x+s.w>1.00001 ||
+           s.y+s.h>1.00001 || s.ratio<.04 || s.ratio>32)return null
+        safe.scene={kind:s.kind,x:s.x,y:s.y,w:s.w,h:s.h,ratio:s.ratio}
+        if(s.tag!==undefined || s.kind==='locate'){
+          if(!Number.isInteger(s.tag)||s.tag<0||s.tag>=16)return null
+          safe.scene.tag=s.tag
+        }
+        if(s.live===true)safe.scene.live=true
+      }
+      out[id].push(safe)
+      prev=step.at
+    }
+  }
+  return out
+}
+export async function relay(request:Request,db:D1Database):Promise<Response>{
+  if(request.method!=='POST')return fail('Use POST.',405)
+  if(!request.headers.get('content-type')?.startsWith('application/json'))return fail('JSON required.',415)
+  if(request.headers.get('sec-fetch-site')==='cross-site')return denied()
+  if(Number(request.headers.get('content-length'))>220000)return fail('Too large.',413)
+  const src=await request.text()
+  if(src.length>220000)return fail('Too large.',413)
+  let body
+  try{body=JSON.parse(src)}catch{return fail('Invalid request.')}
+  if(!body||typeof body!=='object')return fail('Invalid request.')
+  const {act,room,host,token}=body
+  const now=Date.now()
+  if(act==='create'){
+    const owner=hex()
+    await db.prepare('DELETE FROM rooms WHERE code IN (SELECT code FROM rooms WHERE expires<=? LIMIT 20)').bind(now).run()
+    for(let i=0;i<3;i++){
+      const code=roomCode()
+      const row=await db.prepare('INSERT OR IGNORE INTO rooms(code,owner,expires) VALUES(?,?,?) RETURNING code').bind(code,owner,now+liveFor).first()
+      if(row)return respond({room:code,host:owner,expires:now+liveFor})
+    }
+    return fail('Please try creating the room again.',503)
+  }
+  const {pair,reader}=body
+  const validPair=typeof pair==='string' && /^[A-Z2-9]{12}$/.test(pair)
+  const unavailable=()=>fail('Test view has ended or the code is incorrect.',404)
+  if(act==='viewOpen'){
+    if(typeof body.pub!=='string'||!/^[a-zA-Z0-9+/=]{360,450}$/.test(body.pub))return fail('Invalid viewer.')
+    await db.prepare('DELETE FROM previews WHERE expires<=?').bind(now).run()
+    const id=roomCode()+roomCode(), secret=hex()
+    const added=await db.prepare('INSERT OR IGNORE INTO previews(pair,reader,pub,expires) SELECT ?,?,?,? WHERE (SELECT count(*) FROM previews)<300 RETURNING pair')
+      .bind(id,secret,body.pub,now+600000).first()
+    if(!added)return fail('Try again shortly.',429)
+    return respond({pair:id,reader:secret})
+  }
+  if(act==='viewRead'||act==='viewClose'){
+    if(!validPair||typeof reader!=='string'||!/^[0-9a-f]{48}$/.test(reader))return unavailable()
+    if(act==='viewClose'){
+      await db.prepare('DELETE FROM previews WHERE pair=? AND reader=?').bind(pair,reader).run()
+      return respond({ok:true})
+    }
+    const last=Number.isSafeInteger(body.last)?body.last:0
+    const row=await db.prepare('SELECT expires,updated,room IS NOT NULL AS active,wrapped,CASE WHEN updated>? AND updated>? THEN frame END AS frame FROM previews WHERE pair=? AND reader=? AND expires>?')
+      .bind(last,now-7000,pair,reader,now).first()
+    if(!row){
+      await db.prepare('DELETE FROM previews WHERE pair=? AND expires<=?').bind(pair,now).run()
+      return unavailable()
+    }
+    return respond(row)
+  }
+  if(typeof room!=='string' || !/^[A-Z0-9]{6}$/.test(room))return closed()
+  const lensGone=()=>fail('Camera link closed. Open Phone camera on the conductor for a fresh QR code.',410)
+  const validLensKey=(key:unknown)=>typeof key==='string' && /^[0-9a-f]{48}$/.test(key)
+  if(act==='lensClaim'){
+    if(!validLensKey(body.invite))return lensGone()
+    const writer=hex()
+    const match=await db.prepare(`UPDATE lenses SET invite=NULL,writer=?,expires=(SELECT expires FROM rooms WHERE code=?)
+      WHERE room=? AND invite=? AND expires>? AND watched>? RETURNING pub`)
+      .bind(writer,room,room,body.invite,now,now-18000).first<{pub:string}>()
+    return match?respond({writer,pub:match.pub}):lensGone()
+  }
+  if(act==='lensPush'||act==='lensLeave'){
+    const {writer,seq,frame,wrapped}=body
+    if(!validLensKey(writer))return lensGone()
+    if(act==='lensLeave'){
+      await db.prepare('DELETE FROM lenses WHERE room=? AND writer=?').bind(room,writer).run()
+      return respond({ok:true})
+    }
+    if(!Number.isSafeInteger(seq)||seq<1||typeof frame!=='string'||frame.length<40||frame.length>210000||
+       /[^a-zA-Z0-9+/=]/.test(frame)||typeof wrapped!=='string'||!/^[a-zA-Z0-9+/=]{344}$/.test(wrapped))return fail('Invalid camera frame.')
+    const saved=await db.prepare(`UPDATE lenses SET seq=?,packet=?,wrapped=?,updated=?
+       WHERE room=? AND writer=? AND expires>? AND watched>? AND seq<? RETURNING seq`)
+       .bind(seq,frame,wrapped,now,room,writer,now,now-18000,seq).first()
+    return saved?respond({ok:true}):lensGone()
+  }
+  if(act==='join'||act==='poll'||act==='sleep'||act==='leave'){
+    if(typeof token!=='string'||!/^[a-f0-9]{32}$/.test(token))return fail('Invalid screen token.',403)
+    if(act==='sleep'){
+      // Preserve the screen number, but immediately release the slot.
+      await db.prepare('UPDATE phones SET touched=1 WHERE room=? AND token=? AND touched>0').bind(room,token).run()
+      return respond({ok:true})
+    }
+    if(act==='leave'){
+      await db.prepare('UPDATE phones SET touched=0, seen=-1 WHERE room=? AND token=?').bind(room,token).run()
+      return respond({ok:true})
+    }
+    const sound=body.sound===true?1:0
+    const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
+    if(act==='join'){
+      // Allocate only inside the insert. Concurrent joins never share a number.
+      const row=await db.prepare(`INSERT INTO phones(room,token,id,touched,sound,aspect)
+        SELECT ?1,?2,1+COALESCE((SELECT MAX(id) FROM phones WHERE room=?1),0),?3,?5,?6
+        WHERE EXISTS (SELECT 1 FROM rooms WHERE code=?1 AND expires>?3)
+        AND (SELECT count(*) FROM phones WHERE room=?1 AND token!=?2 AND touched>?4)<100
+        AND ((SELECT count(*) FROM phones WHERE room=?1)<600 OR EXISTS(SELECT 1 FROM phones WHERE room=?1 AND token=?2))
+        ON CONFLICT(room,token) DO UPDATE SET touched=excluded.touched,seen=-1,sound=excluded.sound,aspect=excluded.aspect RETURNING id`).bind(room,token,now,now-windowMs,sound,aspect).first()
+      if(!row){
+        const open=await db.prepare('SELECT code FROM rooms WHERE code=? AND expires>?').bind(room,now).first()
+        return open?fail('This room is full. Please try later.',409):closed()
+      }
+    }
+    const seen=act==='poll'&&Number.isSafeInteger(body.seen)?body.seen:-1
+    const row=await db.prepare(`SELECT p.id,p.touched,p.seen,p.sound,p.aspect,r.rev,r.starts,
+      CASE WHEN r.rev!=?1 THEN json_extract(r.cues,'$."' || p.id || '"') END AS steps,
+      CASE WHEN r.drift!='{}' AND r.starts+16000>?4 THEN json_extract(r.drift,'$."' || p.id || '"') END AS drift
+      FROM phones p JOIN rooms r ON r.code=p.room WHERE p.room=?2 AND p.token=?3 AND p.touched>0 AND r.expires>?4`).bind(seen,room,token,now).first<GuestState>()
+    if(!row)return closed()
+    if(act==='poll' && (row.sound!==sound || row.aspect!==aspect || row.touched<now-1550 || (row.seen!==seen && seen===row.rev))){
+      await db.prepare(`UPDATE phones SET touched=?1,seen=MAX(seen,?2),sound=?6,aspect=?7
+        WHERE room=?3 AND token=?4 AND touched>0 AND (touched>?5 OR
+        (SELECT count(*) FROM phones WHERE room=?3 AND touched>?5)<100)`).bind(now,Math.min(seen,row.rev),room,token,now-windowMs,sound,aspect).run()
+    }
+    const cue=row.rev===seen?undefined:{start:row.starts,steps:row.steps?JSON.parse(row.steps):[off]}
+    return respond({id:row.id,rev:row.rev,cue,drift:row.drift?JSON.parse(row.drift):undefined})
+  }
+  if(typeof host!=='string' || !/^[0-9a-f]{48}$/.test(host))return denied()
+  const owner=await db.prepare('SELECT rev,expires FROM rooms WHERE code=? AND owner=? AND expires>?').bind(room,host,now).first<{rev:number,expires:number}>()
+  if(!owner)return denied()
+  if(act==='lensCreate'){
+    if(typeof body.pub!=='string'||!/^[a-zA-Z0-9+/=]{360,450}$/.test(body.pub))return fail('Invalid receiver.')
+    const invite=hex(),session=hex()
+    const expires=Math.min(now+300000,owner.expires)
+    await db.prepare('INSERT OR REPLACE INTO lenses(room,session,invite,pub,watched,expires) VALUES(?,?,?,?,?,?)')
+      .bind(room,session,invite,body.pub,now,expires).run()
+    return respond({invite,session,expires})
+  }
+  if(act==='lensRead'||act==='lensClose'){
+    if(!validLensKey(body.session))return lensGone()
+    if(act==='lensClose'){
+      await db.prepare('DELETE FROM lenses WHERE room=? AND session=?').bind(room,body.session).run()
+      return respond({ok:true})
+    }
+    const last=Number.isSafeInteger(body.last)?body.last:0
+    const row=await db.prepare(`SELECT seq,updated,watched,writer IS NOT NULL AS paired,wrapped,
+      CASE WHEN seq>? AND updated>? THEN packet END AS frame
+      FROM lenses WHERE room=? AND session=? AND expires>?`)
+      .bind(last,now-3500,room,body.session,now).first<{watched:number,paired:number,seq:number,updated:number}>()
+    if(!row)return lensGone()
+    if(row.watched<now-3600)await db.prepare('UPDATE lenses SET watched=? WHERE room=? AND session=?').bind(now,room,body.session).run()
+    return respond(row)
+  }
+  // Pairing allows the conductor to send to a viewer, never to read a feed.
+  if(act==='viewPair'||act==='viewPush'||act==='viewStop'){
+    if(!validPair)return unavailable()
+    if(act==='viewStop'){
+      await db.prepare('DELETE FROM previews WHERE room=? AND pair=?').bind(room,pair).run()
+      return respond({ok:true})
+    }
+    if(act==='viewPair'){
+      await db.prepare('DELETE FROM previews WHERE room=? AND expires<=?').bind(room,now).run()
+      const match=await db.prepare('UPDATE OR IGNORE previews SET room=?,expires=? WHERE pair=? AND room IS NULL AND expires>? RETURNING pub')
+        .bind(room,now+180000,pair,now).first()
+      return match?respond(match):unavailable()
+    }
+    const {wrapped,frame}=body
+    if(typeof wrapped!=='string'||!/^[a-zA-Z0-9+/=]{344}$/.test(wrapped)||
+       typeof frame!=='string'||frame.length>195000||frame.length<40||/[^a-zA-Z0-9+/=]/.test(frame))return fail('Invalid frame.')
+    const ok=await db.prepare('UPDATE previews SET frame=?,updated=?,wrapped=? WHERE pair=? AND room=? AND expires>? RETURNING updated')
+      .bind(frame,now,wrapped,pair,room,now).first()
+    return ok?respond({ok:true}):unavailable()
+  }
+  // Position-only updates never advance the cue revision or restart music.
+  // A late camera packet cannot affect a subsequent performance.
+  if(act==='move'||act==='reframe'||act==='window'){
+    const views=body.views
+    if(!Number.isSafeInteger(body.rev)||!views||typeof views!=='object'||Array.isArray(views)||Object.keys(views).length>100)
+      return fail('Invalid position update.')
+    for(const [id,v] of Object.entries(views)){
+      if(!/^[1-9][0-9]{0,6}$/.test(id)||!Array.isArray(v)||v.length!==(act==='move'?2:act==='window'?7:5)||
+         !v.every(n=>Number.isFinite(n)&&Math.abs(n)<=32))return fail('Invalid window.')
+      if(act==='reframe'||act==='window'){
+        const [x,y,w,h,aspect]=v
+        if(x<0||y<0||w<.0001||h<.0001||x+w>1.00001||y+h>1.00001||aspect<.04)return fail('Invalid crop.')
+      }
+    }
+    const saved=await db.prepare('UPDATE rooms SET drift=? WHERE code=? AND owner=? AND rev=? AND starts>0 AND starts+16000>? RETURNING rev')
+      .bind(JSON.stringify(views),room,host,body.rev,now).first()
+    return respond({ok:!!saved})
+  }
+  if(act==='status'){
+    const list=await db.prepare('SELECT id,seen,touched,sound,aspect FROM phones WHERE room=? AND touched>? ORDER BY id').bind(room,now-windowMs).all()
+    return respond({phones:list.results,rev:owner.rev,expires:owner.expires})
+  }
+  if(act==='close'){
+    await db.prepare('DELETE FROM rooms WHERE code=? AND owner=?').bind(room,host).run()
+    return respond({ok:true})
+  }
+  if(act==='paint'){
+    const cues=cleanCues(body.cues)
+    if(!cues||!Number.isInteger(body.delay)||body.delay<0||body.delay>8000)return fail('Invalid colour sequence.')
+    const start=body.delay===0?0:Date.now()+body.delay
+    const rev=await db.prepare("UPDATE rooms SET drift='{}',cues=?,starts=?,rev=rev+1 WHERE code=? AND owner=? RETURNING rev").bind(JSON.stringify(cues),start,room,host).first<{rev:number}>()
+    if(!rev)return closed()
+    return respond({rev:rev.rev,start})
+  }
+  return fail('Unknown action.')
+}

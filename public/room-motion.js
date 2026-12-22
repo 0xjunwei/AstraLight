@@ -1,0 +1,85 @@
+import {detectBeacons} from './beacons.js?v=11'
+import {arrange} from './conduct.js?v=9'
+
+const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
+const round=x=>Math.round(x*10000)/10000
+const signature=group=>group.map(p=>p.id+'@'+p.aspect).join(',')
+
+// Initial camera centres register the shared picture. Do not recalculate
+// its origin, width or row breaks when a participant simply moves.
+export function roomMotion(initial,tiles,pins,layout,kind,send){
+ const held=new Set(),tracks=new Map(),anchors=new Map(),members=new Map()
+ for(const p of initial){
+   anchors.set(p.id,{...pins.get(p.id)})
+   members.set(p.id,p.tag)
+   tracks.set(p.id,{...pins.get(p.id),miss:0})
+ }
+ let offsets={},key=signature(initial),dirty=false,busy=false,last=-1000,issue=false,scale
+ function calibrate(){
+   const axis=(name,extent)=>{
+     const physical=tiles.map(b=>b[extent]/anchors.get(b.id)[extent]).filter(n=>Number.isFinite(n)&&n>0)
+     const unit=median(physical)||1
+     const slopes=[]
+     for(const a of tiles)for(const b of tiles){
+       const delta=anchors.get(b.id)[name]-anchors.get(a.id)[name]
+       const span=b[name]+b[extent]/2-a[name]-a[extent]/2
+       if(delta>.024 && span>.55*Math.min(a[extent],b[extent]) && span/delta<unit*1.8)slopes.push(span/delta)
+     }
+     return median(slopes)||unit
+   }
+   scale=[axis('x','w'),axis('y','h')]
+ }
+ calibrate()
+ function sample(data,w,h,time,clients,measurement){
+   const group=clients.filter(p=>members.has(p.id)).map(p=>({...p,tag:members.get(p.id)}))
+   const nextKey=signature(group)
+   if(group.length && key!==nextKey){
+     key=nextKey
+     tiles=arrange(group,anchors,layout,kind).tiles
+     calibrate();dirty=true
+   }
+   const updates=detectBeacons(data,w,h,group,measurement)
+   const visible=new Set(group.map(p=>p.id))
+   for(const id of held)if(!visible.has(id))held.delete(id)
+   for(const b of tiles){
+     const id=b.id,p=tracks.get(id),m=updates.get(id)
+     if(!visible.has(id))continue
+     if(!m){
+       if(++p.miss>=3)held.add(id)
+       p.proposal=null
+       continue
+     }
+     // Require a second matching frame for an abrupt displacement. A
+     // unique code can be reacquired even far outside the old search box.
+     if(Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)>.75*Math.max(m.w*w,m.h*h) &&
+       (!p.proposal||Math.hypot((m.x-p.proposal.x)*w,(m.y-p.proposal.y)*h)>.48*Math.max(m.w*w,m.h*h))){
+       p.proposal=m;updates.delete(id);held.add(id);continue
+     }
+     const dist=Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)
+     const gain=dist<1.4?.27:dist<5?.66:1
+     const point={...m,x:p.x+(m.x-p.x)*gain,y:p.y+(m.y-p.y)*gain}
+     held.delete(id);tracks.set(id,{...point,miss:0});pins.set(id,point)
+     const ref=anchors.get(id)
+     const move=[round((point.x-ref.x)*scale[0]),round((point.y-ref.y)*scale[1])]
+     const prev=offsets[id]||[0,0]
+     if(Math.abs(move[0]-prev[0])>.013*b.w||Math.abs(move[1]-prev[1])>.013*b.h){
+       offsets[id]=move;dirty=true
+     }
+   }
+   if(group.length && !busy && dirty && time-last>144){
+     // Send the crop and motion together to avoid a layout packet
+     // overwriting a newer movement packet while a phone rotates.
+     const views={}
+     for(const b of tiles){
+       let [dx,dy]=offsets[b.id]||[0,0]
+       dx=Math.max(-b.x-.65*b.w,Math.min(1-b.x-.35*b.w,dx))
+       dy=Math.max(-b.y-.32*b.h,Math.min(1-b.y-.68*b.h,dy))
+       views[b.id]=[b.x,b.y,b.w,b.h,b.ratio,dx,dy]
+     }
+     busy=true;dirty=false;last=time
+     send(views).then(r=>{issue=!r?.ok;if(issue)dirty=true}).catch(()=>{issue=true;dirty=true}).finally(()=>{busy=false})
+   }
+   return {updates,issue,count:group.length}
+ }
+ return {sample,tracks,held}
+}
