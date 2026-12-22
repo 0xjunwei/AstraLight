@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090d19">
-  <link rel="manifest" href="/display.webmanifest">
+  <link rel="manifest" href="/display.webmanifest?v=22">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="AstraLights">
@@ -55,7 +55,16 @@
     #place strong{font-size:48vmin;letter-spacing:-.07em}
     #scene {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     .displayHelp {max-width:33ch;margin:6px auto 8px;color:#c6d3ed;font-size:14px}
-    .displayHelp summary {color:var(--cyan);cursor:pointer;padding:6px}
+    .displayHelp summary {color:var(--cyan);cursor:pointer;padding:7px}
+    .displayHelp p{margin:0 auto 8px}
+    #entry{display:grid;gap:8px;justify-items:center}
+    #roomInput{background:#101e35;border:1px solid #547591;border-radius:12px;width:100%;padding:10px;font:700 24px system-ui;letter-spacing:.18em;text-transform:uppercase;color:white;text-align:center}
+    #mode{font-size:14px;color:var(--cyan);margin:auto;max-width:39ch}
+    #help{color:#eaf4ff;border:1px solid #496381;border-radius:20px;padding:20px;background:#101c32;width:min(90%,380px);max-height:85dvh}
+    #help::backdrop{background:#030710bf}
+    #help p{font-size:15px;margin:10px 0 18px}
+    #help button{background:var(--gold);border:0;border-radius:24px;min-height:44px;color:#101627;font-weight:700;width:100%}
+    @media(max-height:450px){.displayHelp{margin:0;max-width:46ch}#mode{font-size:13px}#welcome article{width:min(100%,480px)}}
     @media(display-mode:standalone),(display-mode:fullscreen){.displayHelp{display:none}}
     #light { width:var(--visible-w,100%);height:var(--visible-h,100dvh);left:var(--visible-x,0px);top:var(--visible-y,0px);right:auto;bottom:auto }
     .choice {display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;color:#e9e3ce;font-size:15px}
@@ -122,18 +131,26 @@
       <p class="room">Room <strong id="code"></strong></p>
       <h1>Be part of<br><span>the light show.</span></h1>
       <p class="instructions">Keep this page open and your screen awake. Face the host’s camera. Tap the display to show controls briefly.</p>
+      <label id="entry" hidden>Room code
+        <input id="roomInput" type="text" inputmode="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+      </label>
       <p id="notice" role="alert" hidden></p>
       <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · a sample plays on join</label>
       <button id="join" type="button">Join the lights</button>
-      <details class="displayHelp"><summary>Hide browser bars for the show</summary>
-        <p>On iPhone, open this page in Safari. Choose Share → Add to Home Screen and turn on Open as Web App. Launch AstraLights from its icon and enter the room code.</p>
-        <p>On other phones, tap the display after joining and choose Full screen if available. Set the phone’s orientation before scanning.</p>
+      <p id="mode"></p>
+      <details id="guide" class="displayHelp"><summary>Hide the address bar</summary>
+        <p id="steps"></p>
       </details>
-      <a href="/">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 21</small>
+      <a id="another" href="/join.html?display=1">Use another room code</a>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 22</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
+  <dialog id="help" aria-labelledby="helpTitle">
+    <strong id="helpTitle">Hide the address bar</strong>
+    <p id="helpBody"></p>
+    <form method="dialog"><button>Back to the lights</button></form>
+  </dialog>
   <audio id="carol" preload="auto" src="/carol.mp3?v=16" playsinline></audio>
   <section id="light" tabindex="0" aria-label="Light show. Tap to show sound and exit controls." hidden>
     <canvas id="scene" hidden></canvas>
@@ -149,7 +166,7 @@
     import {animateScene} from './scene.js?v=21';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
-    const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+    let room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
     const dark = '#030710';
     let active = null, token, wake, requestingWake = false;
 
@@ -161,8 +178,12 @@
       $('code').textContent = room;
     } else {
       $('code').parentElement.hidden = true;
-      $('join').hidden = true;
-      message('This link is missing a valid six-character room code.');
+      room='';
+      $('entry').hidden=false;
+      $('another').hidden=true;
+      $('roomInput').addEventListener('keydown',e=>{
+        if(e.key==='Enter'&&!e.isComposing){e.preventDefault();start()}
+      });
     }
 
     function roomToken() {
@@ -383,14 +404,52 @@
     window.visualViewport?.addEventListener('resize',fitDisplay);
     window.visualViewport?.addEventListener('scroll',fitDisplay);
     window.addEventListener('resize',fitDisplay);
-    document.addEventListener('fullscreenchange',fitDisplay);
-    function fullscreen() {
-      const el=document.documentElement;
-      if(document.fullscreenElement || document.webkitFullscreenElement)return;
-      try { (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el,{navigationUI:'hide'})?.catch(()=>{}); }catch{}
+    const root=document.documentElement;
+    const apple=/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const installed=()=>navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
+    const full=()=>!!(document.fullscreenElement||document.webkitFullscreenElement||window.matchMedia('(display-mode: fullscreen)').matches);
+    const available=()=>!!((root.requestFullscreen&&document.fullscreenEnabled!==false)||(root.webkitRequestFullscreen&&document.webkitFullscreenEnabled!==false));
+    const instructions=apple
+      ? 'In Safari, open the page menu and choose Hide Toolbar. For a display without the URL bar, choose Share → Add to Home Screen → Open as Web App → Add. Launch AstraLights from its icon and enter the room code.'
+      : 'Open this link in your phone’s main browser. Tap Join the lights and allow full screen. If the address bar stays visible, install AstraLights from the browser menu if available, then open the icon and enter the room code.';
+    $('steps').textContent=instructions;
+    function syncScreen(){
+      const clean=full()||installed();
+      $('guide').hidden=clean;
+      $('guide').querySelector('summary').textContent=apple?'Remove the URL bar with a Home Screen app':'Hide the address bar';
+      $('mode').textContent=clean?'Display ready · browser bars hidden':available()?'Joining requests full screen.':apple?'Safari · Page menu → Hide Toolbar before joining.':'Open in your phone’s browser for full screen.';
+      $('expand').hidden=full()||(installed()&&!available());
+      $('expand').textContent=available()?'Full screen':'Hide address bar';
+      fitDisplay();
     }
-    $('expand').hidden=!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-    $('expand').onclick=()=>{fullscreen();controls(false)};
+    function explainScreen(){
+      if(!active||full()||$('help').open)return;
+      $('helpBody').textContent=(available()?'The browser didn’t enter full screen. ':'')+instructions+' Room '+room+'.';
+      $('help').showModal();
+    }
+    // Keep the request in the original tap. A host cue has no user activation.
+    function fullscreen(manual=false){
+      if(full()||(!manual&&installed()&&apple))return syncScreen();
+      if(!available()){if(manual)explainScreen();return}
+      const session=active;
+      const failed=()=>{
+        if(active!==session||!active||full())return;
+        syncScreen();
+        if(manual)explainScreen();
+        else if(!installed()&&!active.stopScene){$('expand').textContent='Retry full screen';controls()}
+      };
+      try{
+        const result=root.requestFullscreen&&document.fullscreenEnabled!==false
+          ? root.requestFullscreen({navigationUI:'hide'}) : root.webkitRequestFullscreen();
+        result?.then(syncScreen,failed);
+      }catch{failed()}
+    }
+    for(const event of ['fullscreenchange','webkitfullscreenchange','pageshow','orientationchange'])
+      window.addEventListener(event,()=>{syncScreen();requestAnimationFrame(fitDisplay)});
+    document.addEventListener('fullscreenchange',syncScreen);
+    document.addEventListener('webkitfullscreenchange',syncScreen);
+    $('expand').onclick=()=>{controls(false);fullscreen(true)};
+    syncScreen();
     $('testBell').onclick=()=>{
       if(!active)return;
       stopAudio(active);$('soundChoice').checked=true;unlock(active);controls(false);
@@ -472,7 +531,7 @@
         stopShow(s);
         s.rev = data.rev;
         s.cue = data.cue;
-        if(s.cue?.steps?.[0]?.scene)controls(false);
+        if(s.cue?.steps?.[0]?.scene){controls(false);if($('help').open)$('help').close()}
         s.index = 0;
         s.start = s.cue?.start || received + s.offset;
         if (!s.cue?.steps.length) paint();
@@ -556,6 +615,11 @@
 
     function start() {
       if (active || $('join').hidden) return;
+      if(!$('entry').hidden){
+        room=$('roomInput').value.trim().toUpperCase();
+        if(!/^[A-Z0-9]{6}$/.test(room)){message('Enter the six characters on the conductor.');$('roomInput').focus();return}
+        $('roomInput').blur();
+      }
       const s = { token:roomToken(), last:Date.now(), offsets:[], offline:false };
       s.inbox=noteInbox(midi=>ring(s,midi));
       active = s;
@@ -578,7 +642,9 @@
       active = null;stopShow(s);controls(false);
       soundVersion++;mediaReady=false;mediaPending=false;rewind();
       if(audioCtx){audioCtx.onstatechange=null;audioCtx.close().catch(()=>{});audioCtx=null;}
+      if($('help').open)$('help').close();
       if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+      else if(document.webkitFullscreenElement)document.webkitExitFullscreen?.();
       document.documentElement.classList.remove('showing');
       clearTimeout(s.stepTimer);
       clearTimeout(s.pollTimer);
@@ -606,6 +672,7 @@
         relay('sleep',s,{keepalive:true}).catch(()=>{});
         return;
       }
+      syncScreen();
       if(audioCtx && $('soundChoice').checked && audioCtx.state!=='running')audioCtx.resume().catch(()=>{});
       updateSound();
       keepAwake();

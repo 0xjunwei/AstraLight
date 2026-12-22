@@ -190,7 +190,8 @@ select option{background:#101c37;color:#f6f9ff}
 <aside>
 <small>Invite</small>
 <h2>Join the lights</h2>
-<p>Scan with mobile data or Wi-Fi, then tap Join the lights.</p>
+<p>Scan on mobile data or Wi-Fi. Tap Join the lights.</p>
+<details style="font-size:14px;margin-bottom:12px"><summary style="cursor:pointer;color:var(--aqua)">Hide phone browser bars</summary><p>On iPhone, open the invite in Safari. Choose Share → Add to Home Screen → Open as Web App → Add. Launch the icon and enter the code below.</p><p>On Android, tap the display and choose Full screen if needed. Run Quick scan once the screens are ready.</p></details>
 <button id="qr" title="Enlarge QR code" aria-label="Enlarge QR code"></button>
 <strong class="room" id="room"></strong>
 <a id="joinLink" target="_blank" rel="noopener"></a>
@@ -330,5 +331,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=21"></script>
+<script type="module" src="/host.js?v=22"></script>
 </body></html>
