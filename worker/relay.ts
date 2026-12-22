@@ -75,7 +75,7 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
         }
         if(s.live===true)safe.scene.live=true
         if(s.explore===true){
-          if(!safe.scene.live||s.kind==='locate'||!Number.isInteger(s.tag))return null
+          if(!safe.scene.live||s.kind==='locate')return null
           safe.scene.explore=true
         }
       }

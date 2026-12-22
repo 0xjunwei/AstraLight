@@ -161,7 +161,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
  const special=['fireworks','aurora','lanterns'].includes(view.kind)
  const locating=view.kind==='locate'
  const tag=preview?undefined:view.tag
- const live=Number.isInteger(tag)
+ const live=!preview && (view.live===true||Number.isInteger(tag))
  const original=view
  const snow=view.kind==='snow', W=view.ratio*1000
  const flakes=snowField(snow?Math.max(500,W):W,snow,view.density)
@@ -225,7 +225,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
        }
        ctx.restore()
      }
-     drawBeacons(ctx,w,h,tag,original.dot)
+     if(Number.isInteger(tag))drawBeacons(ctx,w,h,tag,original.dot)
    }
    if(locating || ms<0){
      ctx.setTransform(1,0,0,1,0,0)

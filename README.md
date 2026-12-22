@@ -11,7 +11,7 @@
 1. On a laptop, choose **Host a light show**. With no phones, choose **Silent preview** to see the animation.
 2. Have a few people scan the **Join the lights** QR and tap to join. Each can use mobile data or Wi-Fi. Line up the screens, mixing portrait and landscape.
 3. Choose **Start camera** for the laptop webcam. For a wider view, choose **Phone camera** and scan its private QR with a spare phone. Tap **Start rear camera**, allow camera access and keep that phone steady in landscape.
-4. Choose **Quick scan** with **Follow phones live** checked. Check the numbered outlines. If a reflection hides one, tilt the screen and use **Retry missed** or place it manually.
+4. Choose **Quick scan**. The phones show coloured dots briefly to identify themselves. Check the numbered outlines. If a reflection hides one, tilt the screen and use **Retry missed** or place it manually.
 5. Click a phone in the camera view. The selected phone lights up and plays its note. Drag across the screens for a glissando.
 6. Select **Snowfall** and choose **Explore scene**. Keep the camera still and slide a participant phone left, right, up or down. Its display reveals a different part of the same sky. The other phones keep their views. Click a phone to play a note while you explore. Press **Esc** or **Stop** to finish.
 
@@ -26,7 +26,7 @@ After a scan, the conductor tunes phones from left to right. On four phones the 
 - Only the selected phone sounds. If it is muted, tap the display, select **Test sound** and check media volume. Refresh and rejoin any phone marked **Refresh**.
 - **Explore scene** keeps a picture show running without the automatic soundtrack. Moving a display pans its picture. Only intentional key presses or clicks play notes. Keep at least two stationary displays in view to help distinguish camera shake from a moving display. With one phone, a textured background helps.
 - **Tabletop lock** under Room view keeps each phone on its original part of the picture even while you move the camera. The animation and piano stay live. Switch it off to let individual displays pan again.
-- For the 16-second show, choose **Santa flight** and **Play on phones**. Switch off **Track with small dots** for a fixed layout without markers. Explore needs the markers and switches them on.
+- For the 16-second show, choose **Santa flight** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
 
 ## Make the bells travel
 
@@ -55,13 +55,13 @@ Open [the local demo](http://127.0.0.1:3000) and create a room. Open the partici
 
 - **Conductor** · [host.js](public/host.js) schedules light cues, scans the camera and draws numbered boxes. [conduct.js](public/conduct.js) turns the layout and screen aspect ratios into crops of one canvas.
 - **Instrument** · [keyboard.js](public/keyboard.js) assigns keys to device IDs and handles clicks, drags and keyboard shortcuts. [piano.js](public/piano.js) plays short Web Audio chimes and filters duplicate note events. Notes travel through a separate queue per phone so a click leaves the animation clock and position intact.
-- **Camera** · [lens.js](public/lens.js) measures coloured corners before compressing each image. [lens-host.js](public/lens-host.js) decrypts fresh snapshots and hands measurements to the conductor. [beacons.js](public/beacons.js) matches the corner patterns. [room-motion.js](public/room-motion.js) updates the crop while the scene keeps playing. [stability.js](public/stability.js) fits a shared camera transformation to the detected corner marks, with background matching for a single display. [display-motion.js](public/display-motion.js) eases position updates on the device’s animation clock.
+- **Camera** · [lens.js](public/lens.js) measures coloured corners before compressing each image. [lens-host.js](public/lens-host.js) decrypts fresh snapshots and hands measurements to the conductor. [beacons.js](public/beacons.js) matches the corner patterns. [edges.js](public/edges.js) follows the previously scanned screen boundaries in the room image during playback. [room-motion.js](public/room-motion.js) updates the crop while the scene keeps playing. [stability.js](public/stability.js) fits a shared camera transformation to the detected corner marks, with background matching for a single display. [display-motion.js](public/display-motion.js) eases position updates on the device’s animation clock.
 - **Participants** · [join.html](public/join.html) estimates the relay clock offset and renders the assigned part of [the scene](public/scene.js). A tap enables audio. If the recorded track cannot play, the browser can synthesize [the bell arrangement](public/bells.js).
 - **Relay** · [relay.ts](worker/relay.ts) handles ephemeral rooms, cues and camera pairing. The hosted app uses a cloud database. This portable edition uses the same SQL migrations and relay with [an in-memory SQLite adapter](database.mjs), a small Node server and a static version of the landing page.
 
 ## Demo limits and privacy
 
-The relay allows up to 100 active participants per room. Live corner tracking supports up to 16 screens. Larger groups use a colour sequence for mapping. We have yet to measure capacity at a live event. Bright reflections, small screens in the distance and slow networks can affect detection. Large changes in viewpoint and phones held at different depths can confuse the automatic correction. Use Tabletop lock for a fixed arrangement, and rescan after a major move.
+The relay allows up to 100 active participants per room. Live tracking by screen edges or corner dots supports up to 16 screens. Larger groups use a colour sequence for mapping. We have yet to measure capacity at a live event. Bright reflections, small screens in the distance and slow networks can affect detection. Large changes in viewpoint and phones held at different depths can confuse the automatic correction. Use Tabletop lock for a fixed arrangement, and rescan after a major move.
 
 The camera phone uses a separate one-use link that expires after five minutes if unused. Keep it private. It sends encrypted snapshots and corner coordinates without microphone audio. The conductor holds the decryption key in memory. The relay replaces the previous packet with each new one and rejects stale frames. Stop the camera from either device when done. Closing a room clears its associated camera record. A separate optional **Share test view** feature sends snapshots to a paired viewer for up to three minutes. Only point the camera at people who agree to be in view.
 

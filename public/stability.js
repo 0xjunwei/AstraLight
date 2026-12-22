@@ -151,6 +151,13 @@ export function stableMap(anchors){
      if(fixed.length>=2&&(!best||score>best.score))best={m,fixed,score}
    }
    consider(identity);consider(previous)
+   // Edge tracking has centres without coded corners. Test the pan implied
+   // by each centre, requiring agreement from at least two displays.
+   if(group.every(g=>!g.pairs.length)){
+     for(const {point,ref} of group){
+       consider([1,0,ref.x-point.x,0,1,ref.y-point.y,0,0])
+     }
+   }
    // Score whole displays, never individual LEDs. Two stationary phones
    // can explain translation, zoom, roll and perspective on a tabletop.
    consider(plane(group.flatMap(g=>g.pairs)))

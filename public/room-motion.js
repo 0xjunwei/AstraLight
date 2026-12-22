@@ -1,4 +1,5 @@
-import {stableMap} from './stability.js?v=13'
+import {followEdges} from './edges.js?v=15'
+import {stableMap} from './stability.js?v=15'
 import {detectBeacons} from './beacons.js?v=13'
 import {arrange,rotatedPins} from './conduct.js?v=14'
 
@@ -8,7 +9,7 @@ const signature=group=>group.map(p=>p.id+'@'+p.aspect).join(',')
 
 // Initial camera centres register the shared picture. Do not recalculate
 // its origin, width or row breaks when a participant simply moves.
-export function roomMotion(initial,tiles,pins,layout,kind,send,gap){
+export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
 
  const held=new Set(),tracks=new Map(),anchors=new Map(),members=new Map()
  for(const p of initial){
@@ -49,7 +50,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap){
      tiles=arrange(group,rotatedPins(initial,group,anchors),layout,kind,gap).tiles
      calibrate();dirty=true
    }
-   const updates=detectBeacons(data,w,h,group,measurement)
+   const updates=edges?followEdges(data,w,h,tracks,group):detectBeacons(data,w,h,group,measurement)
    if(locked&&Object.keys(offsets).length){offsets={};dirty=true}
    const visible=new Set(group.map(p=>p.id))
    for(const id of held)if(!visible.has(id))held.delete(id)

@@ -259,7 +259,7 @@ select option{background:#101c37;color:#f6f9ff}
 <label><span>Phone layout</span><select id="layout" aria-label="Phone arrangement"><option value="auto">Auto layout</option><option value="row">One row</option><option value="stack">Stacked</option><option value="grid">Grid</option></select></label>
 </div>
 <div class="options">
-<label id="liveOption" title="Uncheck to hide the corner dots for a fixed show. Explore scene needs tracking and turns them on." hidden><input type="checkbox" id="liveSnow" checked> Track with small dots</label>
+<label id="liveOption" title="Off by default. Follow screen edges during the show. Enable dots if glare or fast movement makes tracking unreliable." hidden><input type="checkbox" id="cornerDots"> Use corner dots for tracking</label>
 <label><input id="bellsOn" type="checkbox" checked> <span id="soundLabel">Bells follow Santa</span></label>
 </div>
 <div class="showActions">
@@ -328,5 +328,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=14"></script>
+<script type="module" src="/host.js?v=15"></script>
 </body></html>
