@@ -29,15 +29,16 @@ export function pianoHit(point,ids,pins,width,height,boxes=true){
 
 // A soft mallet attack, a tuned body and two short bright partials.
 // Each participant owns its audio context. The conductor stays silent.
-export function chime(ctx,midi){
+export function chime(ctx,midi,output=ctx.destination){
  const t=ctx.currentTime,root=440*2**((midi-69)/12),voices=[]
- for(const [ratio,level,tail] of [[1,.23,1.12],[2,.066,.52],[3.01,.027,.27],[4.02,.014,.15]]){
+ for(const [ratio,level,tail] of [[1,.23,1.12],[2,root<400?.105:.076,.66],[3.01,.043,.38],[4.02,.018,.2]]){
    if(root*ratio>8800)continue
    const osc=ctx.createOscillator(),env=ctx.createGain()
    osc.frequency.value=root*ratio
-   osc.connect(env);env.connect(ctx.destination)
+   osc.connect(env);env.connect(output)
    env.gain.setValueAtTime(.0001,t)
    env.gain.linearRampToValueAtTime(level,t+.009)
+   env.gain.exponentialRampToValueAtTime(level*.33,t+tail*.27)
    env.gain.exponentialRampToValueAtTime(.0001,t+tail)
    osc.onended=()=>{osc.disconnect();env.disconnect()}
    osc.start(t);osc.stop(t+tail+.03)

@@ -80,3 +80,18 @@ test('corner markers shrink on larger screens and stay close to the edges',async
  assert.equal(circles.length,8)
  assert.deepEqual(circles[1],{x:30,y:30,r:7.6})
 })
+
+test('the phone speaker boosts soft notes and bounds overlapping peaks',async()=>{
+ const {speaker}=await import('../public/phone-audio.js')
+ const destination={}
+ const ctx={destination,createWaveShaper:()=>({connect(target){assert.equal(target,destination)}})}
+ const mix=speaker(ctx)
+ assert.equal(speaker(ctx),mix)
+ assert.equal(mix.curve[2048],0)
+ assert.ok(mix.curve[2048+256]>.4)
+ for(const [i,value] of mix.curve.entries()){
+   assert.ok(Math.abs(value)<.9)
+   assert.ok(!i||value>=mix.curve[i-1])
+   assert.ok(Math.abs(value+mix.curve[4096-i])<1e-6)
+ }
+})

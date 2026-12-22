@@ -115,13 +115,13 @@
       <h1>Be part of<br><span>the light show.</span></h1>
       <p class="instructions">Keep this page open and your screen awake. Face the host’s camera. Tap the colour to show controls.</p>
       <p id="notice" role="alert" hidden></p>
-      <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · hear a sample on join</label>
+      <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · a sample plays on join</label>
       <button id="join" type="button">Join the lights</button>
       <a href="/">Use another room code</a>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
-  <audio id="carol" preload="auto" src="/carol.mp3" playsinline></audio>
+  <audio id="carol" preload="auto" src="/carol.mp3?v=16" playsinline></audio>
   <section id="light" tabindex="0" aria-label="Light show. Tap to show sound and exit controls." hidden>
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
@@ -129,7 +129,8 @@
     <footer><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
-    import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=12';
+    import {speaker} from './phone-audio.js?v=16';
+    import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {onstage} from './flight.js?v=14';
     import {animateScene} from './scene.js?v=15';
@@ -214,7 +215,7 @@
       }
       if(audition){clearTimeout(audition);audition=null;if(!s.quiet)rewind()}
       try{
-        const end=chime(audioCtx,midi);
+        const end=chime(audioCtx,midi,speaker(audioCtx));
         voices.add(end);
         setTimeout(()=>voices.delete(end),1200);
       }catch{controls()}
@@ -266,10 +267,10 @@
         if(audioCtx?.state==='running'){
           try{
             if(travelling){
-              gate=audioCtx.createGain();gate.gain.value=0;gate.connect(audioCtx.destination);route();
+              gate=audioCtx.createGain();gate.gain.value=0;gate.connect(speaker(audioCtx));route();
             }
             quietSynth=scheduleBells(audioCtx,audioCtx.currentTime-elapsed()/1000,
-              travelling?0:bell.part,travelling?1:bell.parts,gate||audioCtx.destination);
+              travelling?0:bell.part,travelling?1:bell.parts,gate||speaker(audioCtx));
             if(first.place)end=setTimeout(()=>quietSynth?.(),Math.max(0,length-elapsed()));
             return;
           }catch{}
@@ -319,7 +320,7 @@
         if(audioCtx?.state==='running'){
           if(flight){scheduleAudio(s);return}
           const ctx=audioCtx,ping=ctx.createOscillator(),gain=ctx.createGain();
-          ping.frequency.value=784;ping.connect(gain);gain.connect(ctx.destination);
+          ping.frequency.value=784;ping.connect(gain);gain.connect(speaker(ctx));
           gain.gain.setValueAtTime(.0001,ctx.currentTime);
           gain.gain.linearRampToValueAtTime(.13,ctx.currentTime+.012);
           gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.46);
