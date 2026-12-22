@@ -1,4 +1,4 @@
-type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{fit?:boolean,role?:'stage'|'house',kind:'catch'|'film'|'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{chase?:boolean,fit?:boolean,role?:'stage'|'house',kind:'catch'|'film'|'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
 type Note = {key:string,rev:number,at:number,midi:number}
 type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null,filmUntil:number|null}
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -13,9 +13,9 @@ const liveFor=4*60*60*1000
 const windowMs=5500
 // The existing client capability integer reserves -1 for legacy phones.
 // Keep bit 0 for piano readiness and expose the edge protocol separately.
-const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16,verticalClient=32
+const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16,verticalClient=32,chaseClient=64
 function clientCapabilities(value:number){
-  return {verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
+  return {chaseReady:value>=0&&!!(value&chaseClient),verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
     filmReady:value>=0&&(value&filmClient)?!!(value&filmBuffered):undefined}
 }
 
@@ -66,6 +66,7 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
           if(steps.length!==1 || safe.place || !['stage','house'].includes(s.role))return null
           // This show only receives its static crop and role. Ignore any other options.
           safe.scene.role=s.role
+          if(s.chase===true)safe.scene.chase=true
         }else{
           if(s.kind==='film'&&s.fit===true)safe.scene.fit=true
           if(s.rim!==undefined){
@@ -187,6 +188,21 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
        .bind(seq,frame,wrapped,now,room,writer,now,now-18000,seq).first()
     return saved?respond({ok:true}):lensGone()
   }
+  if(act==='pursuit'){
+    const {rev,seq,x,y,u,v,lock,live,finish}=body
+    if(typeof host!=='string'||!/^[0-9a-f]{48}$/.test(host))return denied()
+    if(!Number.isSafeInteger(rev)||!Number.isSafeInteger(seq)||seq<1||
+       ![x,y,u,v,lock].every(a=>Number.isFinite(a)&&a>=0&&a<=1)||
+       typeof live!=='boolean'||typeof finish!=='boolean'||finish&&(!live||lock<1))return fail('Invalid chase state.')
+    // Freeze the ending on the first catch. Out-of-order tracking packets
+    // cannot restart the video, replace the thief or survive a blackout.
+    const state=JSON.stringify({seq,x,y,u,v,lock,live,at:now,finish:finish?now+1100:0})
+    const row=await db.prepare(`UPDATE rooms SET drift=json_set(drift,'$.game.chase',json(?1))
+     WHERE code=?2 AND owner=?3 AND rev=?4 AND expires>?5
+     AND json_extract(drift,'$.game.chase.seq')<?6 AND json_extract(drift,'$.game.chase.finish')=0
+     RETURNING json_extract(drift,'$.game') AS game`).bind(state,room,host,rev,now,seq).first<{game:string}>()
+    return respond(row?{ok:true,game:JSON.parse(row.game)}:{ok:false})
+  }
   if(act==='visit'||act==='release'||act==='recall'){
     const {rev,id,side,visitAt}=body
     const conductor=typeof host==='string' && /^[0-9a-f]{48}$/.test(host)?host:null
@@ -212,6 +228,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
           '$.game.visitAt',?1,'$.game.target',?2,'$.game.side',?3,'$.game.releaseAt',0),'$.game.recalled'),
           json_object('game',json(?9)))
         WHERE code=?4 AND owner=?5 AND rev=?6 AND expires>?7
+        AND json_extract(drift,'$.game.chase') IS NULL
         AND (json_extract(drift,'$.game.visitAt')=0 OR
           (json_extract(drift,'$.game.releaseAt')>0 AND json_extract(drift,'$.game.releaseAt')+4200<=?7))
         AND EXISTS(SELECT 1 FROM phones WHERE room=?4 AND id=?2 AND touched>?8
@@ -253,7 +270,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const catching=body.catchReady===true?catchClient|(body.verticalReady===true?verticalClient:0):0
+    const catching=body.catchReady===true?catchClient|(body.chaseReady===true?chaseClient:0)|(body.verticalReady===true?verticalClient:0):0
     const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
@@ -288,7 +305,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     if(row.rev!==seen){
       let steps=row.steps?JSON.parse(row.steps):[off]
       // Keep the original stage layout fixed, including during late joins.
-      if(!row.steps && game){
+      if(!row.steps && game&&!game.chase){
         steps=[{...off,bells:update.bells?{part:0,parts:1}:undefined,
           scene:{kind:'catch',role:'house',x:0,y:0,w:1,h:1,ratio:1}}]
       }
@@ -419,7 +436,12 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     let state='{}'
     if(entries.some(([,steps])=>steps[0].scene?.kind==='catch')){
       if(!entries.every(([,steps])=>steps[0].scene?.kind==='catch'))return fail('Choose a role for every display.')
-      const game={visitAt:0,target:0,side:1,releaseAt:0,score:0}
+      const chase=entries.some(([,steps])=>steps[0].scene?.chase===true)
+      const runners=entries.filter(([,steps])=>steps[0].scene?.role==='house')
+      if(chase&&(runners.length!==1||entries.length>7||!entries.every(([,steps])=>steps[0].scene?.chase)))
+        return fail('Choose one thief phone and up to six stage screens.')
+      const game={visitAt:0,target:chase?Number(runners[0][0]):0,side:1,releaseAt:0,score:0,
+        ...(chase?{chase:{seq:0,x:.12,y:.43,u:.86,v:.38,lock:0,live:false,at:now,finish:0}}:{})}
       state=JSON.stringify({game,bells:entries.some(([,steps])=>!!steps[0].bells)})
     }
     const start=body.delay===0&&state==='{}'?0:Date.now()+body.delay

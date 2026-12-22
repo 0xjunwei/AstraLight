@@ -183,7 +183,7 @@ select option{background:#101c37;color:#f6f9ff}
 @media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 <link rel="stylesheet" href="/director.css?v=23">
-<link rel="stylesheet" href="/sleigh.css?v=27">
+<link rel="stylesheet" href="/sleigh.css?v=28">
 </head>
 <body>
 <main>
@@ -245,6 +245,7 @@ select option{background:#101c37;color:#f6f9ff}
 <strong id="gifts">0 gifts</strong></div>
 <div id="demoModes" role="group" aria-label="Choose a demo">
 <button id="mode-catch" aria-pressed="true">Game</button>
+<button id="mode-chase" aria-pressed="false">Present chase</button>
 <button id="mode-santa" aria-pressed="false">Original flight <span>16s</span></button>
 <button id="mode-film" aria-pressed="false">Tibo video <span>30s</span></button>
 </div>
@@ -267,8 +268,10 @@ select option{background:#101c37;color:#f6f9ff}
 <option value="right">Right of the stage</option>
 </select>
 </label>
+<label id="reverseLabel" hidden><input type="checkbox" id="reverseChase"> Reverse camera left and right</label>
 <div id="cast">
-<p>Select the stage screens from left to right. Each remaining phone gets a house.</p>
+<label id="includeHost" hidden><input type="checkbox" id="leftStage"> Use this conductor as the left laptop</label>
+<p id="roleHelp">Select the stage screens from left to right. Each remaining phone gets a house.</p>
 <div class="row"><button id="autoStage" class="text">Auto select</button><span id="route"></span></div>
 <div id="roles"></div>
 </div>
@@ -317,7 +320,7 @@ select option{background:#101c37;color:#f6f9ff}
 <div class="strip"><small>✦ Christmas show</small><span id="ready"></span></div>
 <div class="row showControls">
 <div class="choices">
-<label><span>Show</span><select id="showKind" aria-label="Christmas show"><option value="catch" selected>Classic sleigh · Game</option><option value="santa">Classic sleigh · 16s</option><option value="film">Tibo, Please! · 30s</option><option value="snow">Snowfall</option><option value="aurora">Northern lights</option><option value="lanterns">Lanterns</option><option value="fireworks">Fireworks</option><option value="lights">Bell wave</option></select></label>
+<label><span>Show</span><select id="showKind" aria-label="Christmas show"><option value="catch" selected>Classic sleigh · Game</option><option value="chase">Present chase · Game</option><option value="santa">Classic sleigh · 16s</option><option value="film">Tibo, Please! · 30s</option><option value="snow">Snowfall</option><option value="aurora">Northern lights</option><option value="lanterns">Lanterns</option><option value="fireworks">Fireworks</option><option value="lights">Bell wave</option></select></label>
 <label id="layoutLabel"><span>Phone layout</span><select id="layout" aria-label="Phone arrangement"><option value="auto">Auto layout</option><option value="row">One row</option><option value="stack">Stacked</option><option value="grid">Grid</option></select></label>
 </div>
 <div class="options">
@@ -415,5 +418,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=27"></script>
+<script type="module" src="/host.js?v=28"></script>
 </body></html>

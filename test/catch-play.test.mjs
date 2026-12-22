@@ -225,3 +225,22 @@ test('an offset side phone receives the sleigh at the laptop crossing height',()
    near(.35+.5*lap.y/1000,y+p.h*(house.y/740-.5))
  }
 })
+
+import {pursuitStart,pursue,aim} from '../public/chase.js'
+test('Pip moves between all three laptops and losing sight cancels capture',()=>{
+ const g=stageGeometry(stage,pins,catchPlan(devices,pins,stage,true))
+ for(const s of g.screens){
+   const p=aim({x:s.x,y:.5},{...g,screens:g.screens.map(a=>({...a,y:.5}))})
+   near(p.x,s.start+s.span/2)
+ }
+ let q=pursuitStart()
+ const left={x:.12,y:.43},right={x:.9,y:.35}
+ for(let i=0;i<8;i++)q=pursue(q,left,.1,7,5)
+ assert.ok(q.lock>0&&q.lock<1)
+ const lost=pursue(q,null,.15,8,5)
+ assert.equal(lost.lock,0);assert.equal(lost.x,q.x)
+ q=pursue(q,right,.18,10,5)
+ assert.equal(q.lock,0)
+ for(let i=0;i<65;i++)q=pursue(q,right,.1,10,5)
+ assert.equal(q.lock,1)
+})

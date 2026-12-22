@@ -210,3 +210,34 @@ test('vertical visits keep the exit point through a tap and clear it for a later
  assert.equal(next.game.seam,undefined)
  assert.equal(next.game.side,-1)
 })
+
+test('the chase owns a single thief, rejects stale packets, and schedules one ending for the whole stage',async t=>{
+ const {call,owner,phone,advance}=await setup(t)
+ const roles=structuredClone(cues)
+ for(const [id,[step]] of Object.entries(roles)){
+   step.scene.chase=true;step.scene.role=id==='3'?'house':'stage'
+ }
+ const {rev}=await call('paint',{...owner,cues:roles,delay:0})
+ const pt={...owner,rev,seq:1,x:.3,y:.25,u:.43,v:.27,lock:0,live:true,finish:false}
+ const post=data=>call('pursuit',{...pt,...data})
+ await call('pursuit',{...pt,host:null,...phone(3)},403)
+ await call('pursuit',{...pt,x:1.5},400)
+ await call('pursuit',{...pt,finish:true},400)
+ assert.equal((await post({})).ok,true)
+ assert.equal((await post({})).ok,false)
+ assert.equal((await call('visit',{...owner,rev,id:3,side:1})).ok,false)
+ advance(1000)
+ const win=await post({seq:2,lock:1,finish:true})
+ assert.equal(win.game.chase.finish,Date.now()+1100)
+ assert.equal((await post({seq:3})).ok,false)
+ for(const id of [1,2,3]){
+   const data=await call('poll',phone(id))
+   assert.deepEqual(data.game,win.game)
+   assert.equal(data.cue.steps[0].scene.chase,true)
+ }
+ assert.equal((await call('join',phone(4))).cue.steps[0].scene,undefined)
+ await call('paint',{...owner,cues:{},delay:0})
+ assert.equal((await post({seq:4})).ok,false)
+ roles[1][0].scene.role='house'
+ await call('paint',{...owner,cues:roles,delay:0},400)
+})

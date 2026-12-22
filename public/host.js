@@ -1,4 +1,4 @@
-import {createSleigh} from './catch-desk.js?v=27'
+import {createSleigh} from './catch-desk.js?v=28'
 import {audience,crowdScore} from './director.js?v=23'
 import {playFilm,filmLength,filmSpeaker} from './film.js?v=24'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
@@ -295,7 +295,7 @@ function render(){
  const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
  const warning=$('edgeNotice')
  warning.hidden=!outdated.length
- const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 27 on the join page.':''
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 28 on the join page.':''
  if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
@@ -351,7 +351,7 @@ function render(){
  }
  if(boxes)for(const pt of candidates)outline(ctx,pt,w,h,pt.label,false)
  if(gameDesk?.live){
-   for(const [id,pt] of gameDesk.live.found)outline(ctx,pt,w,h,'House '+num(id),true,'#70ffd2')
+   for(const [id,pt] of gameDesk.live.found)outline(ctx,pt,w,h,(gameDesk.live.chase?'Pip ':'House ')+num(id),true,'#70ffd2')
    return
  }
  for(const p of clients){
@@ -920,7 +920,7 @@ function tuning(kind){
  return settings[kind]||{rate:1,density:1}
 }
 function controlsFor(kind){
- const game=kind==='catch'
+ const game=kind==='catch'||kind==='chase'
  $('layoutLabel').hidden=game
  $('previewShow').hidden=$('playShow').hidden=game
  $('checkPhones').textContent=game?'Check device numbers':'Check order & sound'
@@ -965,16 +965,16 @@ function showInfo(){
  if(kind==='film' && count){
    const prepared=clients.filter(p=>p.filmReady).length
    const old=clients.filter(p=>p.filmReady===undefined)
-   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 27':'')
+   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 28':'')
  }
  if(busy)return
  controlsFor(kind)
- $('liveOption').hidden=kind==='lights'||kind==='film'||kind==='catch'
+ $('liveOption').hidden=kind==='lights'||kind==='film'||kind==='catch'||kind==='chase'
  $('rimOption').hidden=kind!=='fireworks'||!stream||!count||count>4||$('cornerDots').checked
- $('explore').hidden=kind==='lights'||kind==='film'||kind==='catch'
+ $('explore').hidden=kind==='lights'||kind==='film'||kind==='catch'||kind==='chase'
  $('explore').disabled=!stream||!count||count>16
- if(kind==='catch'){
-   $('orderInfo').textContent='Use the Classic sleigh panel below Room view to start the game. Press Esc to stop.'
+ if(kind==='catch'||kind==='chase'){
+   $('orderInfo').textContent='Use the game panel below Room view to start. Press Esc to stop.'
    $('gapInfo').textContent=''
    return
  }
@@ -1029,7 +1029,7 @@ $('checkPhones').onclick=()=>{
 }
 function startPerformance(local,explore=false,quick=false){
  const kind=$('showKind').value, music=!local && !explore && $('bellsOn').checked
- if(kind==='catch')return gameDesk.begin(local)
+ if(kind==='catch'||kind==='chase')return gameDesk.begin(local)
  if(explore&&(!stream||!clients.length||clients.length>16||kind==='lights')){
    say('To explore, start a camera, join 1–16 phones and choose a picture show.')
    return
@@ -1324,8 +1324,8 @@ function updateDeck(){
  const received=clients.filter(c=>plan?.cues[c.id]&&c.seen===plan.rev).length
  $('ack').textContent=plan&&Object.keys(plan.cues).length&&n&&!clock?.local?received+' / '+Object.keys(plan.cues).length+' received':n?clients.filter(c=>c.sound===1).length+' audio ready':''
  if(gameDesk?.live){
-   $('ack').textContent=gameDesk.live.game.score+' delivered'
-   $('signal').textContent='Classic sleigh'
+   $('ack').textContent=gameDesk.live.chase?$('gifts').textContent:gameDesk.live.game.score+' delivered'
+   $('signal').textContent=gameDesk.live.chase?'Present chase':'Classic sleigh'
    $('elapsed').hidden=true
    return
  }
@@ -1395,7 +1395,7 @@ function boot(){
       const data=grab(w)
       return {data,key,w,h:capture.height}
     }})
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','27')
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','28')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

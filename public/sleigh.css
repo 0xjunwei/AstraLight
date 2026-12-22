@@ -67,3 +67,6 @@ body:has(#stage.spotlight){overflow:hidden}
 #village:is([data-house=top],[data-house=bottom]) #runway{min-height:0}
 #village:is([data-house=top],[data-house=bottom]) #playHouse{flex:0 0 42%;min-height:0;width:clamp(93px,16%,230px);overflow:hidden;border-radius:9px}
 #village:is([data-house=top],[data-house=bottom]) #modelHouse{position:absolute;inset:0}
+#reverseLabel,#includeHost{font-size:14px;color:#acecdd;display:flex;align-items:center;gap:8px}
+#runway{touch-action:none}
+@media(max-width:820px){#demoModes{display:grid;grid-template-columns:1fr 1fr}}

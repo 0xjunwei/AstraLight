@@ -102,7 +102,7 @@ export function flightX(scene,ms,game){
 
 // Width and center are in caller coordinates. Leave the transform, alpha
 // and clipping untouched so a house can independently animate the landing.
-export function drawSanta(c,x,y,width,dir,ms,tilt=0){
+export function drawSanta(c,x,y,width,dir,ms,tilt=0,chasing=false){
   if(!(width>0))return
   const t=max(0,ms)*.001
   c.save()
@@ -131,6 +131,20 @@ export function drawSanta(c,x,y,width,dir,ms,tilt=0){
     sprite.getContext('2d').drawImage(image,0,0,1210,550)
   }
   if(sprite)c.drawImage(sprite,-width*.5,-width*275/1210,width,width*275/605)
+  if(chasing&&sprite){
+    c.translate(-width*.5,-width*275/1210);c.scale(width/605,width/605)
+    c.lineCap='round'
+    for(const [x,y] of [[181,80],[206,77]]){
+      c.fillStyle='#ffb477';c.beginPath();c.ellipse(x,y-3,10,8,0,0,tau);c.fill()
+      c.fillStyle='#fff9ed';c.beginPath();c.ellipse(x,y,6,5,0,0,tau);c.fill()
+      c.fillStyle='#3c1425';c.beginPath();c.arc(x+2,y,3.8,0,tau);c.fill()
+    }
+    c.beginPath();c.moveTo(171,68);c.lineTo(190,76);c.moveTo(199,74);c.lineTo(211,66)
+    c.strokeStyle='#762141';c.lineWidth=7;c.stroke()
+    c.strokeStyle='#fffbed';c.lineWidth=4;c.stroke()
+    c.fillStyle='#ffdaa9';c.beginPath();c.ellipse(198,111,10,5,0,0,tau);c.fill()
+    c.strokeStyle='#5b2136';c.lineWidth=3;c.beginPath();c.moveTo(190,113);c.quadraticCurveTo(199,105,206,112);c.stroke()
+  }
   c.restore()
 }
 
@@ -173,6 +187,23 @@ export function drawStage(ctx,width,height,scene,ms,game){
   sky(ctx,width,height,W,zoom,dx,dy)
   ctx.setTransform(zoom,0,0,zoom,dx,dy)
   flakes(ctx,max(0,ms)*.001,-dx/zoom,width/zoom)
+  if(game?.chase){
+    const {x,y,u,v,dir,lock,live}=game.chase
+    const sx=x*W,sy=y*1000
+    if(live){
+      const tx=u*W,ty=v*1000
+      ctx.save();ctx.lineWidth=5;ctx.lineCap='round';ctx.setLineDash([3,27])
+      ctx.lineDashOffset=-ms/20;ctx.strokeStyle='#ffe092dd'
+      ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(tx,ty);ctx.stroke()
+      ctx.restore()
+      glow(ctx,tx,ty,148,'#ffd264aa')
+      ctx.fillStyle='#fff4bc';sparkle(ctx,tx,ty,38+5*sin(ms/90))
+      ctx.lineWidth=9;ctx.strokeStyle='#ffffff63';ctx.beginPath();ctx.arc(tx,ty,73,0,tau);ctx.stroke()
+      ctx.strokeStyle='#76ffdd';ctx.beginPath();ctx.arc(tx,ty,73,-tau/4,tau*(lock-.25));ctx.stroke()
+    }
+    drawSanta(ctx,sx,sy,min(690,.64*W),dir??1,ms,0,true)
+    ctx.restore();return
+  }
   const p=stagePose(scene,ms,game)
   if(p)drawSanta(ctx,p.x,p.y,p.w,p.heading,ms,p.tilt)
   else guide(ctx,(ms-game.visitAt-1800)*.001,W,game)
