@@ -158,5 +158,5 @@ export function createKeyboard({room,pins,trigger,refresh}){
    for(const timer of lit.values())clearTimeout(timer)
    lit.clear();feedback=0
  }
- return {render,tune,hit,visit,release,clear,name,color,lit,dragging:id=>fingers.has(id)}
+ return {render,tune,hit,play,visit,release,clear,name,color,lit,dragging:id=>fingers.has(id)}
 }

@@ -7,7 +7,7 @@ import {relay} from './worker/relay.ts'
 
 const root=new URL('./public/',import.meta.url)
 const assets=new Set(await readdir(root))
-const types={'.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.mp3':'audio/mpeg'}
+const types={'.mp4':'video/mp4','.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.mp3':'audio/mpeg'}
 
 export function demoServer(){
  const db=createDB()
@@ -32,13 +32,17 @@ export function demoServer(){
      }
      if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end()
      let name=url.pathname.slice(1)||'index.html'
+     // Keep the submitted movie on the live site. A local copy overrides it.
+     if(name==='tibo.mp4'&&!assets.has(name)){
+       return res.writeHead(307,{Location:'https://astralights-sg-731.ribbedcanopy1.chatgpt.site/tibo.mp4'}).end()
+     }
      if(!assets.has(name))name+='.html'
      if(!assets.has(name))return res.writeHead(404).end()
      const bytes=await readFile(new URL(name,root))
      const headers={'Content-Type':types[extname(name)]||'text/plain','Cache-Control':'no-cache'}
      // Mobile Safari probes the audio file with byte-range requests.
      const range=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/)
-     if(name.endsWith('.mp3'))headers['Accept-Ranges']='bytes'
+     if(name.endsWith('.mp3')||name.endsWith('.mp4'))headers['Accept-Ranges']='bytes'
      if(name.endsWith('.mp3')&&range){
        const start=Number(range[1]),end=Math.min(bytes.length-1,Number(range[2]||bytes.length-1))
        if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+bytes.length}).end()

@@ -1,4 +1,4 @@
-type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{fit?:boolean,kind:'film'|'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
 type Note = {key:string,rev:number,at:number,midi:number}
 type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -56,11 +56,12 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
       }
       if(step.scene!==undefined){
         const s=step.scene
-        if(step.at!==0 || !s || !['locate','santa','snow','aurora','lanterns','fireworks'].includes(s.kind) ||
+        if(step.at!==0 || !s || !['film','locate','santa','snow','aurora','lanterns','fireworks'].includes(s.kind) ||
            ![s.x,s.y,s.w,s.h,s.ratio].every(Number.isFinite) ||
            s.x<0 || s.y<0 || s.w<.0001 || s.h<.0001 || s.x+s.w>1.00001 ||
            s.y+s.h>1.00001 || s.ratio<.04 || s.ratio>32)return null
         safe.scene={kind:s.kind,x:s.x,y:s.y,w:s.w,h:s.h,ratio:s.ratio}
+        if(s.kind==='film'&&s.fit===true)safe.scene.fit=true
         if(s.rim!==undefined){
           if(s.kind!=='fireworks'||s.live!==true||s.tag!==undefined||!Number.isInteger(s.rim)||s.rim<0||s.rim>3)return null
           safe.scene.rim=s.rim

@@ -54,6 +54,19 @@ function pairs(hist,n,length,cross,radius){
  }
  return result
 }
+// Apply the same geometry checks to camera measurements and local retries.
+// Compare aspect in camera pixels, and reject crops that leave the image.
+export function validRim(fit,w,h,p,aspect){
+ if(!fit||!p?.w||!p.h||!(fit.w>0&&fit.h>0))return false
+ const a=fit.roll||0,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a))
+ const width=fit.w*w,height=fit.h*h
+ const expected=aspect/1000 || p.w*w/(p.h*h)
+ const marginX=Math.min(fit.x,1-fit.x)*w-(width*c+height*s)/2
+ const marginY=Math.min(fit.y,1-fit.y)*h-(height*c+width*s)/2
+ return marginX>=-2 && marginY>=-2 &&
+   Math.abs(Math.log(width/height/expected))<.15 &&
+   Math.abs(Math.log(fit.w*fit.h/(p.w*p.h)))<.7
+}
 export function findRim(points,w,h,p,aspect){
  if(!p?.w||!p.h||!points)return
  let bw=p.w*w,bh=p.h*h
@@ -89,7 +102,7 @@ export function findRim(points,w,h,p,aspect){
  candidates.sort((a,b)=>b.rank-a.rank)
  for(const candidate of candidates.slice(0,6)){
    const fit=refineRim(points,w,h,candidate,radius)
-   if(fit)return fit
+   if(validRim(fit,w,h,p,aspect))return fit
  }
 }
 function refineRim(points,w,h,best,radius){

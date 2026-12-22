@@ -138,7 +138,7 @@ export function arrange(phones,pins,layout,kind='',gap='touch'){
    }
    for(const row of rows)row.sort(across)
  }else rows.push(all?screen.sort(across):screen)
- if(all && screen.length>1 && gap==='auto' && ['snow','fireworks','aurora','lanterns'].includes(kind)){
+ if(all && screen.length>1 && gap==='auto' && ['snow','fireworks','aurora','lanterns','film'].includes(kind)){
    const physical=cameraLayout(screen,rows,pins,kind)
    if(physical)return physical
  }
@@ -216,6 +216,7 @@ export function scoreShow(tiles,kind,bells,track,tuning={},plan=kind==='santa'?f
      steps[0].scene={kind,...box,...(plan?{lanes:plan.lanes,pass:plan.passes[id]}:tuning)}
      // The canvas covers the colour layer. Keep just the start and blackout.
      steps.splice(1,31)
+     if(kind==='film')steps[1].at=30000
    }
    cues[id]=steps
  }

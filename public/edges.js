@@ -1,4 +1,4 @@
-import {rimPixels,findRim} from './rim.js?v=21'
+import {rimPixels,findRim,validRim} from './rim.js?v=23'
 // After a scan the screen dimensions and IDs are known. Search locally for
 // opposite, parallel colour boundaries. A moving flake or reflection rarely
 // crosses the same boundary on most of the sample lines.
@@ -62,12 +62,11 @@ export function followEdges(data,w,h,tracks,group,measurement){
      // Prefer the uncompressed measurement, with local colour matching
      // for webcams and cameras that missed the calibration dots.
      let fit=measurement?.rims?.[rim]
-     if(!fit||Math.abs(Math.log((fit.w*w/(fit.h*h))/(aspect/1000||p.w*w/(p.h*h))))>.19 ||
-       Math.abs(Math.log(fit.w*fit.h/(p.w*p.h)))>.78){
+     if(!validRim(fit,w,h,p,aspect)){
        bins??=rimPixels(data,w,h)
        fit=findRim(bins[rim],w,h,p,aspect)
      }
-     if(fit)found.set(id,{...fit,rim:true})
+     if(validRim(fit,w,h,p,aspect))found.set(id,{...fit,rim:true})
      continue
    }
    let bw=p.w*w,bh=p.h*h

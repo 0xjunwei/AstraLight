@@ -43,7 +43,7 @@ export function initLens({room,host},qr,onFrame,onEnd){
      const res=await channel('lensCreate',{room,host,pub:rx.pub})
      s.session=res.session
      if(s!==current)return release(s)
-     s.link=location.origin+'/lens.html?v=21#'+room+'.'+res.invite
+     s.link=location.origin+'/lens.html?v=23#'+room+'.'+res.invite
      $('lensQR').innerHTML=qr(s.link)
      $('copyCamera').disabled=false;note.textContent='One use · Expires in 5 minutes · Keep this window open.'
      let lastGood=performance.now(),pairedAt=0,count=0,base=0

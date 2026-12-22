@@ -1,4 +1,4 @@
-import {rimPixels,findRim} from './rim.js?v=21'
+import {rimPixels,findRim} from './rim.js?v=23'
 
 // Bootstrap viewport dimensions from the four same-colour calibration
 // lights for each of the first four phone IDs. Send normalized rectangles

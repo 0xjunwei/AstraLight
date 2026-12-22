@@ -1,15 +1,17 @@
+import {audience,crowdScore} from './director.js?v=23'
+import {playFilm,filmLength} from './film.js?v=23'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
-import {createKeyboard} from './keyboard.js?v=12'
-import {initLens} from './lens-host.js?v=21'
+import {createKeyboard} from './keyboard.js?v=23'
+import {initLens} from './lens-host.js?v=23'
 import {detectBeacons,markerSize} from './beacons.js?v=20'
-import {roomMotion} from './room-motion.js?v=21'
+import {roomMotion} from './room-motion.js?v=23'
 import {snowMotion} from './snow-motion.js?v=13'
-import {arrange,fireworksLayout,rotatedPins,lightColour,scoreShow} from './conduct.js?v=20'
+import {arrange,fireworksLayout,rotatedPins,lightColour,scoreShow} from './conduct.js?v=23'
 import {animateScene} from './scene.js?v=21'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
-import {program,decode,spots} from './sweep.js?v=2'
+import {program,decode,spots} from './sweep.js?v=23'
 const effects={snow:'Snowflakes',aurora:'Shooting stars',fireworks:'Bursts',lanterns:'Lanterns'}
 const settings={}
 const $ = id => document.getElementById(id)
@@ -30,6 +32,8 @@ const pins=new Map(), misses=new Map(),retryAt=new Map()
 let scanning=false,lastScan=null,trackingAt=0
 let clients=[], selected=0, color=colors.gold, task=0, busy=false, drawing=false, stroke=[], drag=null
 let stream, flash=0, listKey='', selectedSource, sending=false
+let directing=false,deckColor='#ffce54',cueName='',clock=null
+const showKeys=['lights','fireworks','film','snow','aurora','lanterns']
 const say=s=>$('hint').textContent=s
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const num=n=>'#'+n
@@ -247,7 +251,7 @@ function outline(pen,pt,w,h,label,confirmed,glow){
  pen.restore()
 }
 function finish(){
- exploring=false;keyboard.clear()
+ exploring=false;keyboard.clear();clock=null;cueName=''
  flight=null;moving=null;$('trackingInfo').textContent=''
  stopTheatre()
  busy=false;flash=0;scanning=false;candidates=[];scanStatus='';trackingAt=performance.now()+1300
@@ -278,6 +282,7 @@ async function run(action,local=false) {
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
 }
 function render(){
+ if(directing)updateDeck()
  keyboard.render(clients,(busy&&!exploring)||drawing,!!selected)
  showInfo()
  const active=ids()
@@ -286,7 +291,7 @@ function render(){
  const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
  const warning=$('edgeNotice')
  warning.hidden=!outdated.length
- const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 22 on the join page.':''
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 23 on the join page.':''
  if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
@@ -305,6 +310,8 @@ function render(){
    }
  }
  $('intro').hidden=!!stream || !!count || selected!==0 || drawing || stroke.length>0
+ if(directing)stage.style.setProperty('--camera-ratio',stream&&frameHeight()?frameWidth()/frameHeight():16/9)
+ if(directing&&moving)$('trackingInfo').textContent=scanStatus
  const mapOnly=!!stream && $('mapOnly').checked
  const glare=$('glare').checked
  stage.classList.toggle('map',mapOnly)
@@ -328,7 +335,7 @@ function render(){
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
  }
  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h)
- if(stroke.length){
+ if(stroke.length&&!directing){
    ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=4;ctx.strokeStyle=color
    ctx.shadowColor=color;ctx.shadowBlur=9;ctx.beginPath()
    for(const p of stroke)ctx.lineTo(p.x*w,p.y*h)
@@ -346,6 +353,14 @@ function render(){
    const glowing=ringing||(flash?flash===p.id:p.color!==dark)
    const ink=keyboard.color(p.id)
    const title=num(p.id)+(playable?' · '+keyboard.name(p.id):'')
+   if(directing && !scanning && !moving && clients.length<=16 && !selected){
+     ctx.save()
+     ctx.fillStyle=glowing?ink:'#091427ef';ctx.strokeStyle=ink;ctx.lineWidth=2
+     ctx.beginPath();ctx.roundRect(x-35,y-21,70,42,13);ctx.fill();ctx.stroke()
+     ctx.fillStyle=glowing?'#091427':ink;ctx.font='bold 15px system-ui'
+     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(title,x,y)
+     ctx.restore();continue
+   }
    if(boxes && pt.w && pt.h){
      const held=moving?.motion.held.has(p.id) || (moving?.individual && !moving.motion.tracks.has(p.id))
      // A stale rectangle floating above a different phone looks like a
@@ -769,9 +784,25 @@ $('draw').onclick=()=>{
  render()
 }
 function keyAt(e){
- return keyboard.hit(position(e),stage.getBoundingClientRect(),!!stream&&!$('mapOnly').checked)
+ const bounds=stage.getBoundingClientRect(),p=position(e)
+ if(directing && !moving && clients.length<=16){
+   const near=clients.map(({id})=>({id,b:pins.get(id)})).filter(q=>q.b)
+     .map(({id,b})=>({id,x:(p.x-b.x)*bounds.width,y:(p.y-b.y)*bounds.height}))
+     .filter(q=>Math.abs(q.x)<=36&&Math.abs(q.y)<=23)
+     .sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))
+   if(near.length)return near[0].id
+ }
+ return keyboard.hit(p,bounds,!!stream&&!$('mapOnly').checked)
 }
+// Assistive click-only tools do not necessarily emit a pointerdown.
+let pressedAt=-Infinity
+stage.addEventListener('click',e=>{
+ if(!directing||busy||selected||drawing||performance.now()-pressedAt<600)return
+ const hit=keyAt(e)
+ if(hit)keyboard.play(hit)
+})
 stage.addEventListener('pointerdown',e=>{
+ pressedAt=performance.now()
  if((busy&&!exploring)||e.button!==0)return
  const p=position(e),area=stage.getBoundingClientRect()
  const inBox=q=>Math.abs(p.x-q.x)<=Math.max(q.w/2,10/area.width) &&
@@ -871,7 +902,7 @@ function stopTheatre(){
  $('stopShow').hidden=true
  $('showProgress').style.width='0'
 }
-const showTitles={santa:'Santa flight',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
+const showTitles={film:'Tibo, Please!',santa:'Classic sleigh',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
 function gapMode(){
  if($('showKind').value==='lights')return 'touch'
  return $('gaps').value==='custom'?Number($('gapSize').value)/100:$('gaps').value||'auto'
@@ -880,9 +911,10 @@ function tuning(kind){
  return settings[kind]||{rate:1,density:1}
 }
 function controlsFor(kind){
+ $('filmOption').hidden=kind!=='film'
  const santa=kind==='santa',custom=gapMode()!=='touch'&&$('gaps').value==='custom'
  $('tuning').hidden=kind==='lights'
- $('soundLabel').textContent=santa?'Bells follow Santa':'Jingle Bells on phones'
+ $('soundLabel').textContent=santa?'Bells follow Santa':kind==='film'?'Video sound on phones':'Jingle Bells on phones'
  $('flightHint').hidden=!santa
  $('gapSlider').hidden=!custom
  $('gapValue').textContent=$('gapSize').value+'%'
@@ -917,12 +949,12 @@ function showInfo(){
  if(busy)return
  const kind=$('showKind').value
  controlsFor(kind)
- $('liveOption').hidden=kind==='lights'
+ $('liveOption').hidden=kind==='lights'||kind==='film'
  $('rimOption').hidden=kind!=='fireworks'||!stream||!count||count>4||$('cornerDots').checked
- $('explore').hidden=kind==='lights'
+ $('explore').hidden=kind==='lights'||kind==='film'
  $('explore').disabled=!stream||!count||count>16
  if(!count){
-   const hints={santa:'One sleigh flies across portrait and landscape screens.',snow:'Snow falls through one shared sky.',lights:'Colour travels with the bells.',aurora:'Waves of colour sweep across the night sky.',lanterns:'Glowing lanterns rise through the room.',fireworks:'Fireworks light up Marina Bay across the screens.'}
+   const hints={film:'30-second video with the original soundtrack. Hold the phones still.',santa:'One sleigh flies across portrait and landscape screens.',snow:'Snow falls through one shared sky.',lights:'Colour travels with the bells.',aurora:'Waves of colour sweep across the night sky.',lanterns:'Glowing lanterns rise through the room.',fireworks:'Fireworks light up Marina Bay across the screens.'}
    const layouts={auto:kind==='santa'?'Line phones up left to right.':'Scan to detect rows.',row:'Place phones side by side.',stack:'Place phones one above another.',grid:'Arrange the phones in a grid.'}
    $('orderInfo').textContent=hints[kind]+' '+layouts[$('layout').value]
    return
@@ -933,7 +965,8 @@ function showInfo(){
  $('orderInfo').textContent=(a.all?'Camera order':'Join order')+' · '+a.rows+(a.rows===1?' row':' rows')+' · '+seq
  if(kind==='santa' && a.rows>1)$('orderInfo').textContent+=' · Shared sky across rows'
  else if(kind==='santa' && count>1)$('orderInfo').textContent+=' · Left to right · '+clients.filter(c=>c.aspect>1000).length+' landscape'
- if(kind!=='lights')$('orderInfo').textContent+=!stream?' · Fixed layout without dots':count<=16?($('cornerDots').checked?' · Corner dots on':!$('rimOption').hidden&&$('rim').checked?' · Illuminated edges':' · Screen edges · No dots during playback'):kind==='snow'?' · Blue screen tracking':' · Fixed layout above 16 phones'
+ if(kind==='film')$('orderInfo').textContent+=' · 30 s · Fixed video wall · Keep screens still'
+ else if(kind!=='lights')$('orderInfo').textContent+=!stream?' · Fixed layout without dots':count<=16?($('cornerDots').checked?' · Corner dots on':!$('rimOption').hidden&&$('rim').checked?' · Illuminated edges':' · Screen edges · No dots during playback'):kind==='snow'?' · Blue screen tracking':' · Fixed layout above 16 phones'
  if(stream && !a.all && kind!=='lights')$('orderInfo').textContent+=' · Play scans the screens first'
 }
 function showLayout(){
@@ -965,18 +998,26 @@ $('checkPhones').onclick=()=>{
    if(t===task)say('If a phone was silent, tap its screen and choose Test sound. Check media volume, then play on phones.')
  })
 }
-function startPerformance(local,explore=false){
+function startPerformance(local,explore=false,quick=false){
  const kind=$('showKind').value, music=!local && !explore && $('bellsOn').checked
  if(explore&&(!stream||!clients.length||clients.length>16||kind==='lights')){
    say('To explore, start a camera, join 1–16 phones and choose a picture show.')
    return
  }
  if(explore){$('mapOnly').checked=false;$('boxes').checked=true}
- const title=showTitles[kind]
+ const title=showTitles[kind],movie=kind==='film',duration=movie?filmLength:16000
  run(async t=>{
-   const individual=!local && kind!=='lights' && canFollow()
+   cueName=kind
+   // The director can start instantly without a full scan. Preserve all
+   // existing pins, but never mix incompatible crops in a single wall.
+   const fixed=quick && !explore && (clients.length>16 || ids().some(id=>!pins.has(id)))
+   const useGrid=fixed && clients.length>4 && $('layout').value==='auto' && ids().some(id=>!pins.has(id))
+   const boardLayout=useGrid?'grid':showLayout()
+   const orderNote=fixed && ids().some(id=>!pins.has(id))?' · Join order':''
+   if(directing)updateDeck()
+   const individual=!local && !fixed && !movie && kind!=='lights' && canFollow()
    const tagged=individual && $('cornerDots').checked
-   if(!local && stream && kind!=='lights'){
+   if(!local && !fixed && stream && kind!=='lights'){
      const align=individual && kind==='fireworks' && gapMode()==='auto' && clients.length>1
      if(individual && (align || tagged || ids().some(id=>!pins.has(id)))){
        // Never combine measurements from two camera positions. If a fresh
@@ -1010,7 +1051,7 @@ function startPerformance(local,explore=false){
      const w=remote?.measurement.w||960,h=remote?.measurement.h||Math.round(w*frameHeight()/frameWidth())
      p.dot=markerSize(pins.get(p.id),w,h)
    }
-   const box=arrange(clients.length?clients:[{id:1,aspect:1778}],pins,showLayout(),kind,gapMode())
+   const box=arrange(clients.length?clients:[{id:1,aspect:1778}],pins,boardLayout,kind,gapMode())
    const plan=kind==='santa'?flightPlan(box.tiles):null
    explainGaps(box)
    $('stopShow').hidden=false
@@ -1021,9 +1062,9 @@ function startPerformance(local,explore=false){
      start=now()+400
    }else{
      say('Sending the show to '+box.tiles.length+(box.tiles.length===1?' phone…':' phones…'))
-     const cues=scoreShow(box.tiles,kind,music,$('track').checked,tuning(kind),plan)
+     const cues=scoreShow(box.tiles,kind,music,$('track').checked,movie?{fit:$('filmFit').checked}:tuning(kind),plan)
      const tracked=individual && canFollow() && box.all
-     const live=tracked || (kind==='snow' && stream && box.all)
+     const live=tracked || (!fixed && kind==='snow' && stream && box.all)
      if(tracked)for(const {id,tag,dot,rim} of initial){
        const scene=cues[id][0].scene
        scene.live=true
@@ -1037,13 +1078,13 @@ function startPerformance(local,explore=false){
          cues[p.id]=[{...frame(0,dark,false),scene}]
        }
      }
-     const reply=await send(cues,explore?900:2800)
+     const reply=await send(cues,explore?900:movie?4600:2800)
      if(t!==task)return
      start=reply.start
      exploring=explore
      if(live)beginMotion(box,reply,initial,kind,tracked,!tagged)
      if(!tracked && kind==='santa'){
-       flight={initial,rev:reply.rev,start,key:lineup(initial),members:new Set(initial.map(p=>p.id)),positions:new Map(pins),layout:showLayout(),gap:gapMode()}
+       flight={initial,rev:reply.rev,start,key:lineup(initial),members:new Set(initial.map(p=>p.id)),positions:new Map(pins),layout:boardLayout,gap:gapMode()}
        adjustFlight()
      }
    }
@@ -1054,13 +1095,17 @@ function startPerformance(local,explore=false){
      if(t===task)blackout()
      return
    }
+   clock={start,duration,title,local}
    const elapsed=()=>now()-start
    const display=$('cinema')
-   if(local && kind!=='lights')stopProjection=animateScene(display,{kind,x:0,y:0,w:1,h:1,ratio:box.ratio,...tuning(kind),...(kind==='fireworks'?fireworksLayout(box.tiles):{}),...plan,tiles:box.tiles},elapsed,true)
+   if(movie && (local||!stream)){
+     stopProjection=playFilm($('previewFilm'),{x:0,y:0,w:1,h:1,ratio:16/9,fit:true},elapsed,()=>false,null,say)
+   }
+   if(local && !movie && kind!=='lights')stopProjection=animateScene(display,{kind,x:0,y:0,w:1,h:1,ratio:box.ratio,...tuning(kind),...(kind==='fireworks'?fireworksLayout(box.tiles):{}),...plan,tiles:box.tiles},elapsed,true)
    const parts=Math.min(8,box.tiles.length)
    const ctx=display.getContext('2d')
    let previous=-1,testAt=1750
-   while(t===task && elapsed()<16000){
+   while(t===task && elapsed()<duration){
      const ms=elapsed()
      if(!local && ms>=testAt){
        recordTest(title,(ms/1000).toFixed(1)+' s · '+(moving ? moving.seen+' in view':(flight?clients.filter(p=>flight.members.has(p.id)).length:box.tiles.length)+' phones'),testAt===1750)
@@ -1075,7 +1120,7 @@ function startPerformance(local,explore=false){
        previous=beat
        if(ms<0)say(title+' starts in '+Math.ceil(-ms/1000)+'…')
        else{
-         say((local?'Preview · ':'')+title+' · '+(Math.floor(ms/1000)+1)+' / 16 s'+(!local && music?(plan?' · Bells follow Santa':' · Bells on phones'):''))
+         say((local?'Preview · ':'')+title+' · '+(Math.floor(ms/1000)+1)+' / '+(duration/1000)+' s'+orderNote+(!local && music?(movie?' · Film audio':plan?' · Bells follow Santa':' · Bells on phones'):''))
          if(kind==='lights' && local){
            display.hidden=false;display.width=1120;display.height=630
            for(const [i,tile] of box.tiles.entries()){
@@ -1085,7 +1130,7 @@ function startPerformance(local,explore=false){
          }
        }
      }
-     $('showProgress').style.width=Math.max(0,ms/160)+'%'
+     $('showProgress').style.width=Math.max(0,ms*100/duration)+'%'
      await sleep(70)
    }
    if(t===task)say(local?'Preview complete. Join phones to play the show with sound.':title+' complete. Play again or choose a different show.')
@@ -1199,8 +1244,87 @@ function qr(url){
  const size=q.modules.length+8
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'" fill="#060c18"/></svg>'
 }
+function updateDeck(){
+ const n=clients.length,{groups,source,known}=audience(clients,pins)
+ const noPhones=n===0,locked=busy||noPhones
+ $('deckTitle').textContent=noPhones?'Silent previews':'Show cues'
+ $('deckSound').disabled=locked
+ $('orderMode').textContent=noPhones?'No phones':source
+ $('routing').textContent=noPhones?'Invite phones to play live. Try a silent show above.':
+   known===n?'Groups run left to right from saved positions. Click a phone to play its note.':
+   known?'Unmapped phones join groups by number. Picture shows use join order until all phones are mapped.':
+   'Groups follow join order. Scan to use real positions.'
+ for(const k of showKeys){
+   const b=$('cue-'+k);b.disabled=busy
+   b.setAttribute('aria-pressed',String(busy&&cueName===k))
+ }
+ for(const id of ['west','ripple','east','whole'])$(id).disabled=locked
+ groups.forEach((group,i)=>{
+   const b=$('zone'+i)
+   b.textContent=(known?['Left','Centre','Right']:['First','Middle','Last'])[i]+' · '+group.length
+   b.disabled=locked||!group.length
+   b.title=group.length?group.map(num).join(', '):'No phones in this group'
+ })
+ const received=clients.filter(c=>plan?.cues[c.id]&&c.seen===plan.rev).length
+ $('ack').textContent=plan&&Object.keys(plan.cues).length&&n&&!clock?.local?received+' / '+Object.keys(plan.cues).length+' received':n?clients.filter(c=>c.sound===1).length+' audio ready':''
+ $('signal').textContent=clock?clock.title:scanning?'Scanning':busy?'Preparing…':n?'Ready':'Preview'
+ $('elapsed').value=clock?Math.max(0,Math.min(1,(now()-clock.start)/clock.duration)):0
+}
+$('director').onclick=()=>{
+ if(!directing&&(selected||drawing)&&!busy)blackout()
+ directing=!directing
+ document.body.classList.toggle('directing',directing)
+ if(!directing)$('trackingInfo').textContent=''
+ $('director').setAttribute('aria-pressed',String(directing))
+ $('director').textContent=directing?'Exit director':'Director mode'
+ $('deckSound').checked=$('bellsOn').checked
+ render()
+ window.scrollTo(0,0)
+}
+$('inviteStage').onclick=()=>$('invite').showModal()
+$('deckSound').onchange=()=>{$('bellsOn').checked=$('deckSound').checked}
+for(const kind of showKeys)$('cue-'+kind).onclick=()=>{
+ if(busy)return
+ $('showKind').value=kind;$('showKind').onchange()
+ startPerformance(!clients.length,false,true)
+}
+for(const [id,effect,label] of [['west','reverse','Wave left'],['east','forward','Wave right'],['ripple','ripple','Ripple']]){
+ $(id).onclick=()=>run(async t=>{
+   const {sorted}=audience(clients,pins)
+   say('Sending '+label.toLowerCase()+' to '+sorted.length+(sorted.length===1?' screen…':' screens…'))
+   const reply=await send(crowdScore(sorted,effect),1900)
+   if(t!==task)return
+   clock={title:label,start:reply.start,duration:10300}
+   say(label+' · '+sorted.length+(sorted.length===1?' phone':' phones')+' · Esc to stop')
+   await untilTime(reply.start+10300,t)
+   if(t===task)say(label+' complete.')
+ })
+}
+for(const [name,hex] of Object.entries({...colors,red:'#ff393d'})){
+ const button=document.createElement('button')
+ button.title=name;button.setAttribute('aria-label','Group colour '+name)
+ button.setAttribute('aria-pressed',String(hex===deckColor))
+ button.style.setProperty('--c',hex)
+ button.onclick=()=>{
+   deckColor=hex
+   for(const b of $('inks').children)b.setAttribute('aria-pressed',String(b===button))
+ }
+ $('inks').append(button)
+}
+for(const [i,id] of ['zone0','zone1','zone2','whole'].entries()){
+ $(id).onclick=()=>{
+   if(busy||!clients.length)return
+   const target=i===3?ids():audience(clients,pins).groups[i]
+   const active=new Set(target),ink=deckColor
+   if(!active.size)return
+   $('track').checked=false
+   paint(id=>active.has(id)?ink:dark,false).catch(fail)
+   say('Lighting '+active.size+' of '+clients.length+' phones. Blackout clears the room.')
+ }
+}
+
 function boot(){
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','22')
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','23')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

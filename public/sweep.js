@@ -83,10 +83,30 @@ function clearSite(p, list) {
                                    p.t <= q.b+1 && p.b+1 >= q.t)
 }
 
-function nearest(p, list) {
+// Remove small, coherent camera shifts before applying the much tighter
+// screen-to-screen matching radius. Never use a lone moving phone as a vote.
+function displacement(a,b){
+ if(Math.min(a.length,b.length)<8)return [0,0]
+ const votes=[]
+ for(const p of a){
+   let best=32,second=Infinity,match
+   for(const q of b){
+     const d=Math.hypot(q.x-p.x,q.y-p.y)
+     if(d<best){second=best;best=d;match=q}
+     else if(d<second)second=d
+   }
+   if(match&&second-best>3)votes.push([match.x-p.x,match.y-p.y])
+ }
+ if(votes.length<8)return [0,0]
+ const mid=i=>votes.map(v=>v[i]).sort((x,y)=>x-y)[votes.length>>1]
+ const dx=mid(0),dy=mid(1)
+ if(votes.filter(v=>Math.hypot(v[0]-dx,v[1]-dy)<3).length<Math.max(7,.62*Math.min(a.length,b.length)))return [0,0]
+ return [dx,dy]
+}
+function nearest(p, list, dx=0, dy=0) {
   let first = Infinity, second = Infinity, candidate = null
   for (const q of list) {
-    const d = Math.hypot(p.x - q.x, p.y - q.y)
+    const d = Math.hypot(p.x + dx - q.x, p.y + dy - q.y)
     if (d < first) { second = first; first = d; candidate = q }
     else if (d < second) second = d
   }
@@ -106,13 +126,15 @@ export function decode(ids, frames, width, height) {
   const book = new Map(codes.map(({id,word}) => [word.join(''),id]))
   const images = frames.map(frame => spots(frame.data,width,height))
   if (images.some(list => !list.length || list.length > 240)) return result
+  const shifts=images.map((list,i)=>i?displacement(images[i-1],list):[0,0])
   const seen = new Set()
   for (const anchor of images[0]) {
     if (anchor.digit !== 0 || !clearSite(anchor,images[0])) continue
     let key = '0', last = anchor
     for (let i = 1; i < images.length; i++) {
-      const q = nearest(last,images[i])
-      if (!q || nearest(q,images[i-1]) !== last || !clearSite(q,images[i]) ||
+      const [dx,dy]=shifts[i]
+      const q = nearest(last,images[i],dx,dy)
+      if (!q || nearest(q,images[i-1],-dx,-dy) !== last || !clearSite(q,images[i]) ||
           q.n < anchor.n * 0.53 || q.n > anchor.n * 1.85 ||
           q.w < anchor.w * 0.6 || q.w > anchor.w * 1.65 ||
           q.h < anchor.h * 0.6 || q.h > anchor.h * 1.65) break

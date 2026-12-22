@@ -1,5 +1,5 @@
 import {cameraReference} from './camera-reference.js?v=21'
-import {followEdges} from './edges.js?v=21'
+import {followEdges} from './edges.js?v=23'
 import {stableMap} from './stability.js?v=15'
 import {detectBeacons} from './beacons.js?v=20'
 import {arrange,rotatedPins,fireworksLayout} from './conduct.js?v=20'
@@ -83,6 +83,21 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
      calibrate();dirty=true
    }
    const updates=edges?followEdges(data,w,h,tracks,group,measurement):detectBeacons(data,w,h,group,measurement)
+   // A screen cannot shrink independently while the rest of the table
+   // remains in place. A common zoom is fine. Reject the outlier BEFORE
+   // committing a pin, changing the layout or reporting it as visible.
+   const scales=[]
+   for(const [id,m] of updates){
+     const p=anchors.get(id)
+     if(m.rim && p?.w && p.h)scales.push({id,z:Math.sqrt(m.w*m.h/(p.w*p.h))})
+   }
+   if(scales.length>=2){
+     const ordered=scales.sort((a,b)=>a.z-b.z)
+     const reference=ordered.length===2
+       ? ordered.reduce((a,b)=>Math.abs(Math.log(a.z))<Math.abs(Math.log(b.z))?a:b).z
+       : ordered[Math.floor(ordered.length/2)].z
+     for(const {id,z} of ordered)if(Math.abs(Math.log(z/reference))>.22)updates.delete(id)
+   }
    // During the countdown the participant canvas already has its final
    // size. Resolve the whole layout from ONE such frame, before playback.
    if((resized || (!refined && untilStart>520 && untilStart<1500)) && gap==='auto' && kind==='fireworks' &&
@@ -124,7 +139,9 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
    const paired=anchors.size===2&&updates.size===2&&[...updates.values()].every(p=>p.rim)
    let relativeMoves=new Map()
    if(!locked && (untilStart<=0||refined)){
-     relativeMoves=paired?pairedMotion(updates,w,h,data,time):relative(updates,w,h,data)
+     if(paired)relativeMoves=pairedMotion(updates,w,h,data,time)
+     else if(!(anchors.size===2 && group.some(p=>Number.isInteger(p.rim)) && updates.size<2))
+       relativeMoves=relative(updates,w,h,data)
    }
    if(locked && lastPair){lastPair=undefined;reference=cameraReference()}
    // With two phones a simultaneous camera pan and a display sliding

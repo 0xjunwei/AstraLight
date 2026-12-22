@@ -15,6 +15,16 @@
 5. Click a phone in the camera view. The selected phone lights up and plays its note. Drag across the screens for a glissando.
 6. Select **Snowfall** and choose **Explore scene**. Keep the camera still and slide a participant phone left, right, up or down. Its display reveals a different part of the same sky. The other phones keep their views. Click a phone to play a note while you explore. Press **Esc** or **Stop** to finish.
 
+## Director mode
+
+Choose **Director mode** in the conductor header. The six large buttons run silent previews when no phone has joined. With phones connected, a click sends a timed show to the room. **Blackout** or Esc stops playback. The receipt counter measures acknowledgements of the cue, not whether each speaker or screen is working.
+
+- **Tibo, Please!** is the default 30-second Christmas video. Scan first for a shared wall and keep the screens still during playback. **Fit whole video** preserves the outer edges and uses a blurred background for extra space. Uncheck it for a closer crop. Physical gaps can hide content. The original animation is still available under **Classic sleigh**.
+- The participants preload a roughly 7 MB H.264/AAC version of the supplied clip. Its soundtrack plays on audio-enabled phones. A browser may require a tap for video sound. The conductor stays silent. The local server redirects the clip request to the live site unless you supply your own copy at `public/tibo.mp4`. Video credit from the source metadata is *Tibo, Please!* with vocals by CHiAKi (DiffSinger).
+- **Jingle Bells** launches a timed 16-second light and music sequence. Turn on **Phone audio** before starting. Use the piano keys or mapped phone targets for individual notes.
+- **Ripple** sends colour outward from the centre. The arrows sweep across the room. Choose a colour and click a group or **Light all**. Groups use the camera order where available and assign unscanned phones by join order. Each phone plays its assigned sequence locally.
+- Quick picture cues use a fixed layout above 16 phones or if the scan is incomplete. Incomplete layouts use join order, with a grid for groups above four in Auto. The regular conductor supports manual pinning and scan retries. A simulated 100-client relay test exercises the crowd cues and video start times. Physical event capacity still needs field testing.
+
 ## Play the room
 
 After a scan, the conductor tunes phones from left to right. On four phones the keys are C4, D4, E4 and G4. Play this opening phrase of *Jingle Bells* using the number row on your laptop.
@@ -26,7 +36,7 @@ After a scan, the conductor tunes phones from left to right. On four phones the 
 - Only the selected phone sounds. If it is muted, tap the display, select **Test sound** and check media volume. Refresh and rejoin any phone marked **Refresh**.
 - **Explore scene** keeps a picture show running without the automatic soundtrack. Moving a display pans its picture. Only intentional key presses or clicks play notes. Keep at least two stationary displays in view to help distinguish camera shake from a moving display. With one phone, a textured background helps.
 - **Tabletop lock** under Room view keeps each phone on its original part of the picture even while you move the camera. The animation and piano stay live. Switch it off to let individual displays pan again.
-- For the 16-second show, choose **Santa flight** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
+- For the 16-second show, choose **Classic sleigh** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
 
 ## Make the bells travel
 
@@ -59,7 +69,7 @@ For two staggered landscape screens, put one above the other. With the camera on
 
 **Track illuminated edges** is enabled by default for camera-assisted Fireworks with up to four displays. Each screen draws a narrow coloured outline. The conductor measures it again during the countdown and follows its angle and position through the show. Grey dotted boxes are saved positions, green boxes show a current match, and an amber dashed box marks an uncertain or missing display. Switch off illuminated edges for a borderless show. Corner dots take precedence if enabled.
 
-For a movement test, refresh the conductor and rejoin from the new QR code. Check for **Display 21** on each phone, then pair the camera with its own QR. The conductor names any display that still needs a refresh. With illuminated edges enabled, an unreadable edge holds the last reliable view. The dashed box disappears after another miss, and the status identifies the missing phone. Keep all four sides visible to resume tracking.
+For a movement test, refresh the conductor and rejoin from the new QR code. Check for **Display 23** on each phone, then pair the camera with its own QR. The conductor names any display that still needs a refresh. With illuminated edges enabled, an unreadable edge holds the last reliable view. The dashed box disappears after another miss, and the status identifies the missing phone. Keep all four sides visible to resume tracking.
 
 The camera phone measures the coloured edges before JPEG compression and includes the rectangles in the encrypted preview. If a measurement is missing, the conductor checks the preview for the same colour. For two screens, the tracker compares background features outside the phones to help distinguish a pan from a slide. A blank table provides fewer reference points. The display limits how fast its crop can move when a lost edge returns.
 

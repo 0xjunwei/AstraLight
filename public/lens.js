@@ -1,5 +1,5 @@
 import {centres} from './beacons.js?v=20'
-import {sensorTracker} from './sensor.js?v=21'
+import {sensorTracker} from './sensor.js?v=23'
 import {channel,transmitter} from './test-channel.js'
 const $=id=>document.getElementById(id)
 const video=$('video'),start=$('start'),stop=$('stop')

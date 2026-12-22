@@ -53,6 +53,8 @@
     @media(prefers-reduced-motion:no-preference){#tone.ringing:before{animation:ripple .8s ease-out both}@keyframes ripple{from{transform:scale(.68);opacity:.85}to{transform:scale(1.45);opacity:0}}}
     #place{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#09172c;line-height:1.14;font-size:clamp(18px,5vmin,50px);font-weight:700}
     #place strong{font-size:48vmin;letter-spacing:-.07em}
+    #film{position:absolute;pointer-events:none;max-width:none;max-height:none;object-fit:fill;background:#030710}
+    #videoRetry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:30px;background:var(--gold);color:#091529;padding:12px 20px;font-weight:bold;border:none;z-index:2}
     #scene {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     .displayHelp {max-width:33ch;margin:6px auto 8px;color:#c6d3ed;font-size:14px}
     .displayHelp summary {color:var(--cyan);cursor:pointer;padding:7px}
@@ -130,19 +132,19 @@
       </svg>
       <p class="room">Room <strong id="code"></strong></p>
       <h1>Be part of<br><span>the light show.</span></h1>
-      <p class="instructions">Keep this page open and your screen awake. Face the host’s camera. Tap the display to show controls briefly.</p>
+      <p class="instructions">Face the host’s camera. Tap for controls. Joining preloads the 7 MB show video.</p>
       <label id="entry" hidden>Room code
         <input id="roomInput" type="text" inputmode="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
       </label>
       <p id="notice" role="alert" hidden></p>
-      <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · a sample plays on join</label>
+      <label class="choice"><input type="checkbox" id="soundChoice" checked> Play show audio · a sample plays on join</label>
       <button id="join" type="button">Join the lights</button>
       <p id="mode"></p>
       <details id="guide" class="displayHelp"><summary>Hide the address bar</summary>
         <p id="steps"></p>
       </details>
       <a id="another" href="/join.html?display=1">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 22</small>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 23</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -153,12 +155,15 @@
   </dialog>
   <audio id="carol" preload="auto" src="/carol.mp3?v=16" playsinline></audio>
   <section id="light" tabindex="0" aria-label="Light show. Tap to show sound and exit controls." hidden>
+    <video id="film" playsinline webkit-playsinline muted preload="none" disablepictureinpicture src="/tibo.mp4" hidden></video>
+    <button id="videoRetry" hidden>Tap to start video</button>
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
     <div id="tone"><strong id="toneName"></strong><span id="tonePhone"></span></div>
     <footer hidden id="tray"><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
+    import {playFilm,filmLength} from './film.js?v=23';
     import {speaker} from './phone-audio.js?v=16';
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
@@ -212,14 +217,15 @@
     const player=$('carol');
     const canUsePlayer=typeof player.play==='function';
     let audioCtx=null, hideTimer, audition, mediaReady=false, mediaPending=false, soundVersion=0;
-    const soundReady=()=>!!active && $('soundChoice').checked && (mediaReady || (!mediaPending && audioCtx?.state==='running'));
+    const soundReady=()=>!!active && $('soundChoice').checked && (mediaReady || (!mediaPending && audioCtx?.state==='running') ||
+      (!$('film').hidden&&!$('film').paused&&!$('film').muted));
     function controls(visible=true) {
       clearTimeout(hideTimer);
       $('tray').hidden=!visible;
       if(visible)hideTimer=setTimeout(()=>controls(false),2600);
     }
     function updateSound() {
-      $('mute').textContent=soundReady()?'Mute bells':'Enable bells';
+      $('mute').textContent=soundReady()?'Mute sound':'Enable sound';
       $('mute').setAttribute('aria-pressed',String(!!soundReady()));
     }
     function rewind(){
@@ -263,11 +269,13 @@
       $('tone').classList.remove('ringing');
       stopAudio(s);
       s.stopScene?.();s.stopScene=null;
+      $('testBell').hidden=false;
       $('scene').hidden=true;
       $('place').hidden=true;
     }
     function scheduleAudio(s) {
       const first=s.cue?.steps?.[0], bell=first?.bells;
+      if(first?.scene?.kind==='film')return;
       if(!bell || s.quiet || !soundReady() || document.hidden || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start, length=first.place?1350:16000;
       if(elapsed()>=length)return;
@@ -350,6 +358,9 @@
     }
     function unlock(s) {
       if(!$('soundChoice').checked)return updateSound();
+      if(s.stopScene?.enable&&!$('film').hidden){
+        s.stopScene.enable();updateSound();return;
+      }
       const version=++soundVersion;
       try { if(navigator.audioSession)navigator.audioSession.type='playback'; }catch{}
       try{
@@ -450,6 +461,7 @@
     document.addEventListener('webkitfullscreenchange',syncScreen);
     $('expand').onclick=()=>{controls(false);fullscreen(true)};
     syncScreen();
+    for(const event of ['playing','volumechange','pause'])$('film').addEventListener(event,updateSound);
     $('testBell').onclick=()=>{
       if(!active)return;
       stopAudio(active);$('soundChoice').checked=true;unlock(active);controls(false);
@@ -458,14 +470,14 @@
       if(!active)return;
       if(soundReady()){
         $('soundChoice').checked=false;
-        soundVersion++;mediaPending=false;stopAudio(active);rewind();updateSound();
+        soundVersion++;mediaPending=false;stopAudio(active);rewind();$('film').muted=true;updateSound();
       }else{
         $('soundChoice').checked=true;unlock(active);
       }
       controls(false);
     };
     $('light').addEventListener('click',e=>{
-      if(!e.target.closest?.('footer'))controls($('tray').hidden);
+      if(!e.target.closest?.('footer,button'))controls($('tray').hidden);
     });
     $('light').addEventListener('keydown',e=>{
       if(e.key==='Escape')controls(false);
@@ -479,6 +491,14 @@
       const scene=s.cue?.steps?.[0]?.scene;
       if(!scene || document.hidden || s.stopScene || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start;
+      if(scene.kind==='film'){
+        if(elapsed()>=filmLength)return;
+        rewind();
+        $('testBell').hidden=true;
+        s.stopScene=playFilm($('film'),scene,elapsed,()=>
+          !!s.cue?.steps[0].bells&&$('soundChoice').checked,$('videoRetry'));
+        return;
+      }
       if(!scene.explore&&elapsed()>=16000)return;
       try {s.stopScene=animateScene($('scene'),scene,elapsed);}
       catch { $('scene').hidden=true; }
@@ -509,6 +529,9 @@
         if(next.place){
           $('ordinal').textContent=next.place.n;
           $('outOf').textContent='of '+next.place.total+' phones';
+        }
+        if(next.at===30000&&s.cue.steps[0]?.scene?.kind==='film'){
+          s.stopScene?.();s.stopScene=null;$('testBell').hidden=false;
         }
         if(next.at===0 && (next.bells || next.scene || next.color!==dark)) controls(false);
       }
@@ -630,6 +653,8 @@
       $('light').hidden = false;
       $('status').textContent = 'Joining…';
       controls(false);fitDisplay();fullscreen();
+      const video=$('film');
+      if(video.preload==='none'){video.preload='auto';video.load()}
       paint();
       keepAwake();
       s.watchdog = setTimeout(() => disconnected(s), 5000);

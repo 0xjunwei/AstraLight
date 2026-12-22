@@ -1,0 +1,59 @@
+#previewFilm{position:absolute;pointer-events:none;max-width:none;max-height:none;object-fit:fill;background:#030710}
+#deck,#inviteStage{display:none}
+#director{background:linear-gradient(120deg,#2b2651,#143353);border-color:#746baa;color:#f2eaff;display:flex;gap:9px;align-items:center}
+#director:before{content:"✦";font-size:17px;color:#ffda84;line-height:1}
+.directing #director{border-color:#96ecde}
+.directing main{width:min(1460px,100%);padding:16px 2vw}
+.directing header{margin-bottom:14px}
+.directing #inviteStage{display:block;color:var(--aqua)}
+.directing header .label,.directing #end,.directing aside,.directing .note,.directing #monitor>:is(#performance,#performance ~ *,#viewOptions,#boxLegend,#keyScore),.directing #keyScore,.directing #tools>:not(#stopShare,#shareStatus,#openShare,#retry,#trackingInfo){display:none}
+.directing .layout{grid-template-columns:minmax(0,1fr) clamp(330px,31vw,425px);gap:16px;align-items:start}
+.directing #monitor{min-width:0;padding:16px}
+.directing #monitor>.strip:first-child small{display:none}
+.directing #monitor>.strip:first-child .row{gap:6px}
+.directing #monitor>.strip:first-child button{padding:7px 10px}
+.directing #stage{width:min(100%,calc(45vh * var(--camera-ratio,1.77778)))!important;margin-top:12px}
+.directing #piano{margin-bottom:8px;padding:10px 13px}
+.directing #keys{max-height:156px;grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr))}
+.directing #hint{margin:8px 0 5px;font-size:14px}
+.directing #tools{margin:0!important}
+.directing #deck{display:grid;gap:11px;background:linear-gradient(150deg,#192342,#0c162c 60%);padding:18px;min-width:0}
+#deck h2{font-size:22px}
+#deck label,#orderMode,#readout,#routing{font-size:13px;color:#c6d4ed}
+#deck label{cursor:pointer;display:flex;align-items:center;gap:4px}
+#deck small{font-size:12px;letter-spacing:1.6px}
+#cueGrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:5px}
+#cueGrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;position:relative;height:clamp(76px,10.5vh,115px);padding:6px;background:radial-gradient(ellipse at 50% 15%,color-mix(in srgb,var(--hue) 20%,transparent),transparent 88%),#101b32;border-color:color-mix(in srgb,var(--hue) 33%,#182544);border-radius:14px;transition:border-color .15s,background-color .15s}
+#cueGrid svg{height:48%;color:var(--hue);filter:drop-shadow(0 0 7px color-mix(in srgb,var(--hue) 32%,transparent))}
+#cueGrid button:enabled:hover,#cueGrid button[aria-pressed=true]{border-color:var(--hue);background-color:#27334e;color:white;opacity:1}
+#cueGrid button[aria-pressed=true]:after{content:"";position:absolute;top:11px;right:11px;width:8px;height:8px;border-radius:50%;background:var(--hue);box-shadow:0 0 10px var(--hue)}
+#deck button:disabled:not([aria-pressed=true]){opacity:.53}
+.thirds,#inks{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.thirds button{min-height:45px;padding:7px 3px}
+#ripple{background:#263054;color:#cbbfff}
+#whole{color:var(--gold);min-height:33px;padding:4px 13px}
+#inks{grid-template-columns:repeat(6,1fr);gap:9px;margin:2px}
+#inks button{min-height:30px;padding:0;border:0;background:var(--c);border-radius:9px}
+#inks button[aria-pressed=true]{outline:2px solid white;outline-offset:3px}
+#routing{min-height:37px}
+#readout{border-top:1px solid var(--edge);padding-top:12px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#signal{font-weight:650;color:var(--aqua)}
+#elapsed{width:100%;height:6px;accent-color:var(--aqua);border:0;border-radius:6px;overflow:hidden}
+#elapsed::-webkit-progress-bar{background:#2c3957}#elapsed::-webkit-progress-value{background:linear-gradient(90deg,#67dac9,#ffdd85)}
+@media(max-width:1000px){
+.directing .layout{gap:10px;grid-template-columns:minmax(0,1fr) 316px}
+.directing #deck,.directing #monitor{padding:12px}
+.directing header .row{gap:6px}
+.directing header b.brand{font-size:24px}
+.directing header button{padding:6px 9px}
+.directing #monitor>.strip:first-child h2{display:none}
+}
+@media(max-width:760px){
+.directing .layout{grid-template-columns:minmax(0,1fr)}
+.directing #stage{width:min(100%,calc(34vh * var(--camera-ratio,1.77778)))!important}
+.directing #keys{max-height:90px}
+#cueGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#cueGrid button{font-size:13px;line-height:1.12}
+.directing main{padding:10px}
+.directing header{margin-bottom:10px;gap:7px}
+}
