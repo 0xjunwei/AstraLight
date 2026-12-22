@@ -1,6 +1,6 @@
-type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{fit?:boolean,kind:'film'|'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{fit?:boolean,role?:'stage'|'house',kind:'catch'|'film'|'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
 type Note = {key:string,rev:number,at:number,midi:number}
-type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
+type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null,filmUntil:number|null}
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('')
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>ALPHABET[n%ALPHABET.length]).join('')
@@ -13,9 +13,9 @@ const liveFor=4*60*60*1000
 const windowMs=5500
 // The existing client capability integer reserves -1 for legacy phones.
 // Keep bit 0 for piano readiness and expose the edge protocol separately.
-const edgeFlag=2,filmClient=4,filmBuffered=8
+const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16
 function clientCapabilities(value:number){
-  return {piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
+  return {catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
     filmReady:value>=0&&(value&filmClient)?!!(value&filmBuffered):undefined}
 }
 
@@ -57,48 +57,54 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
       }
       if(step.scene!==undefined){
         const s=step.scene
-        if(step.at!==0 || !s || !['film','locate','santa','snow','aurora','lanterns','fireworks'].includes(s.kind) ||
+        if(step.at!==0 || !s || !['catch','film','locate','santa','snow','aurora','lanterns','fireworks'].includes(s.kind) ||
            ![s.x,s.y,s.w,s.h,s.ratio].every(Number.isFinite) ||
            s.x<0 || s.y<0 || s.w<.0001 || s.h<.0001 || s.x+s.w>1.00001 ||
            s.y+s.h>1.00001 || s.ratio<.04 || s.ratio>32)return null
         safe.scene={kind:s.kind,x:s.x,y:s.y,w:s.w,h:s.h,ratio:s.ratio}
-        if(s.kind==='film'&&s.fit===true)safe.scene.fit=true
-        if(s.rim!==undefined){
-          if(s.kind!=='fireworks'||s.live!==true||s.tag!==undefined||!Number.isInteger(s.rim)||s.rim<0||s.rim>3)return null
-          safe.scene.rim=s.rim
-        }
-        if(s.tilt!==undefined){
-          if(s.kind!=='fireworks'||!Number.isFinite(s.tilt)||Math.abs(s.tilt)>.35)return null
-          safe.scene.tilt=s.tilt
-        }
-        if(s.panels!==undefined){
-          const a=s.panels
-          if(s.kind!=='fireworks'||!Array.isArray(a)||a.length<8||a.length>64||a.length%4||
-             !a.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=1.00001&&(i%4<2||(v>=.0001&&v+a[i-2]<=1.00001))))return null
-          safe.scene.panels=a
-        }
-        if(s.lanes!==undefined||s.pass!==undefined){
-          if(s.kind!=='santa'||!validFlight(s))return null
-          safe.scene.lanes=s.lanes
-          safe.scene.pass=s.pass
-        }
-        for(const key of ['rate','density'] as const){
-          if(s[key]===undefined)continue
-          if(!Number.isFinite(s[key])||s[key]<.5||s[key]>1.5)return null
-          safe.scene[key]=s[key]
-        }
-        if(s.tag!==undefined || s.kind==='locate'){
-          if(!Number.isInteger(s.tag)||s.tag<0||s.tag>=16)return null
-          safe.scene.tag=s.tag
-        }
-        if(s.dot!==undefined){
-          if(!Number.isInteger(s.dot)||s.dot<38||s.dot>86)return null
-          safe.scene.dot=s.dot
-        }
-        if(s.live===true)safe.scene.live=true
-        if(s.explore===true){
-          if(!safe.scene.live||s.kind==='locate')return null
-          safe.scene.explore=true
+        if(s.kind==='catch'){
+          if(steps.length!==1 || safe.place || !['stage','house'].includes(s.role))return null
+          // This show only receives its static crop and role. Ignore any other options.
+          safe.scene.role=s.role
+        }else{
+          if(s.kind==='film'&&s.fit===true)safe.scene.fit=true
+          if(s.rim!==undefined){
+            if(s.kind!=='fireworks'||s.live!==true||s.tag!==undefined||!Number.isInteger(s.rim)||s.rim<0||s.rim>3)return null
+            safe.scene.rim=s.rim
+          }
+          if(s.tilt!==undefined){
+            if(s.kind!=='fireworks'||!Number.isFinite(s.tilt)||Math.abs(s.tilt)>.35)return null
+            safe.scene.tilt=s.tilt
+          }
+          if(s.panels!==undefined){
+            const a=s.panels
+            if(s.kind!=='fireworks'||!Array.isArray(a)||a.length<8||a.length>64||a.length%4||
+               !a.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=1.00001&&(i%4<2||(v>=.0001&&v+a[i-2]<=1.00001))))return null
+            safe.scene.panels=a
+          }
+          if(s.lanes!==undefined||s.pass!==undefined){
+            if(s.kind!=='santa'||!validFlight(s))return null
+            safe.scene.lanes=s.lanes
+            safe.scene.pass=s.pass
+          }
+          for(const key of ['rate','density'] as const){
+            if(s[key]===undefined)continue
+            if(!Number.isFinite(s[key])||s[key]<.5||s[key]>1.5)return null
+            safe.scene[key]=s[key]
+          }
+          if(s.tag!==undefined || s.kind==='locate'){
+            if(!Number.isInteger(s.tag)||s.tag<0||s.tag>=16)return null
+            safe.scene.tag=s.tag
+          }
+          if(s.dot!==undefined){
+            if(!Number.isInteger(s.dot)||s.dot<38||s.dot>86)return null
+            safe.scene.dot=s.dot
+          }
+          if(s.live===true)safe.scene.live=true
+          if(s.explore===true){
+            if(!safe.scene.live||s.kind==='locate')return null
+            safe.scene.explore=true
+          }
         }
       }
       out[id].push(safe)
@@ -181,6 +187,47 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
        .bind(seq,frame,wrapped,now,room,writer,now,now-18000,seq).first()
     return saved?respond({ok:true}):lensGone()
   }
+  if(act==='visit'||act==='release'||act==='recall'){
+    const {rev,id,side,visitAt}=body
+    const conductor=typeof host==='string' && /^[0-9a-f]{48}$/.test(host)?host:null
+    const guest=typeof token==='string' && /^[a-f0-9]{32}$/.test(token)?token:null
+    if(!Number.isSafeInteger(rev)||rev<1||(!conductor&&!(act==='release'&&guest)))return respond({ok:false})
+    // Each action checks authorization, the current game and the current
+    // visit in the same write, so stale taps cannot race a blackout or replay.
+    const result=(row:{game:string}|null)=>respond(row?{ok:true,rev,game:JSON.parse(row.game)}:{ok:false})
+    if(act==='visit'){
+      if(!Number.isSafeInteger(id)||id<1||(side!==1&&side!==-1))return respond({ok:false})
+      return result(await db.prepare(`UPDATE rooms SET drift=json_remove(json_set(drift,
+          '$.game.visitAt',?1,'$.game.target',?2,'$.game.side',?3,'$.game.releaseAt',0),'$.game.recalled')
+        WHERE code=?4 AND owner=?5 AND rev=?6 AND expires>?7
+        AND (json_extract(drift,'$.game.visitAt')=0 OR
+          (json_extract(drift,'$.game.releaseAt')>0 AND json_extract(drift,'$.game.releaseAt')+4200<=?7))
+        AND EXISTS(SELECT 1 FROM phones WHERE room=?4 AND id=?2 AND touched>?8
+          AND COALESCE(json_extract(rooms.cues,'$."' || phones.id || '"[0].scene.role'),'house')='house')
+        RETURNING json_extract(drift,'$.game') AS game`)
+        .bind(now+900,id,side,room,conductor,rev,now,now-windowMs).first<{game:string}>())
+    }
+    if(!Number.isSafeInteger(visitAt)||visitAt<=0)return respond({ok:false})
+    if(act==='recall'){
+      return result(await db.prepare(`UPDATE rooms SET drift=json_set(drift,
+          '$.game.releaseAt',?1,'$.game.recalled',json('true'))
+        WHERE code=?2 AND owner=?3 AND rev=?4 AND expires>?5
+        AND json_extract(drift,'$.game.visitAt')=?6 AND json_extract(drift,'$.game.releaseAt')=0
+        RETURNING json_extract(drift,'$.game') AS game`)
+        .bind(now+850,room,conductor,rev,now,visitAt).first<{game:string}>())
+    }
+    if(now-visitAt<3000)return respond({ok:false})
+    // Answer duplicate taps with the original release time and score.
+    return result(await db.prepare(`UPDATE rooms SET drift=CASE WHEN json_extract(drift,'$.game.releaseAt')=0
+        THEN json_set(drift,'$.game.releaseAt',?1,'$.game.score',json_extract(drift,'$.game.score')+1)
+        ELSE drift END
+      WHERE code=?2 AND rev=?3 AND expires>?4
+      AND json_extract(drift,'$.game.visitAt')=?5 AND json_extract(drift,'$.game.recalled') IS NULL
+      AND (owner=?6 OR EXISTS(SELECT 1 FROM phones WHERE room=?2 AND token=?7
+           AND touched>?8 AND id=json_extract(rooms.drift,'$.game.target')))
+      RETURNING json_extract(drift,'$.game') AS game`)
+      .bind(now+850,room,rev,now,visitAt,conductor,guest,now-windowMs).first<{game:string}>())
+  }
   if(act==='join'||act==='poll'||act==='sleep'||act==='leave'){
     if(typeof token!=='string'||!/^[a-f0-9]{32}$/.test(token))return fail('Invalid screen token.',403)
     if(act==='sleep'){
@@ -194,7 +241,8 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const piano=typeof body.piano==='boolean'?(Number(body.piano)|film|(body.edgeVersion===21?edgeFlag:0)):-1
+    const catching=body.catchReady===true?catchClient:0
+    const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
       // Allocate only inside the insert. Concurrent joins never share a number.
@@ -210,9 +258,10 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       }
     }
     const seen=act==='poll'&&Number.isSafeInteger(body.seen)?body.seen:-1
-    const row=await db.prepare(`SELECT p.id,p.touched,p.seen,p.sound,p.aspect,p.piano,p.notes,r.rev,r.starts,
+    const row=await db.prepare(`SELECT p.id,p.touched,p.seen,p.sound,p.aspect,p.piano,p.notes,r.rev,r.starts,json_extract(r.drift,'$.filmUntil') AS filmUntil,
       CASE WHEN r.rev!=?1 THEN json_extract(r.cues,'$."' || p.id || '"') END AS steps,
-      CASE WHEN r.drift!='{}' AND (r.starts+16000>?4 OR json_extract(r.cues,'$."' || p.id || '"[0].scene.explore')=1) THEN json_extract(r.drift,'$."' || p.id || '"') END AS drift
+      CASE WHEN json_extract(r.drift,'$.game.visitAt') IS NOT NULL THEN r.drift
+           WHEN r.drift!='{}' AND (r.starts+16000>?4 OR json_extract(r.cues,'$."' || p.id || '"[0].scene.explore')=1) THEN json_extract(r.drift,'$."' || p.id || '"') END AS drift
       FROM phones p JOIN rooms r ON r.code=p.room WHERE p.room=?2 AND p.token=?3 AND p.touched>0 AND r.expires>?4`).bind(seen,room,token,now).first<GuestState>()
     if(!row)return closed()
     if(act==='poll' && (row.piano!==piano || row.sound!==sound || row.aspect!==aspect || row.touched<now-1550 || (row.seen!==seen && seen===row.rev))){
@@ -220,18 +269,37 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
         WHERE room=?3 AND token=?4 AND touched>0 AND (touched>?5 OR
         (SELECT count(*) FROM phones WHERE room=?3 AND touched>?5)<100)`).bind(now,Math.min(seen,row.rev),room,token,now-windowMs,sound,aspect,piano).run()
     }
-    const cue=row.rev===seen?undefined:{start:row.starts,steps:row.steps?JSON.parse(row.steps):[off]}
+    const update=row.drift?JSON.parse(row.drift):undefined
+    const game=update?.game
+    const drift=game?undefined:update
+    let cue
+    if(row.rev!==seen){
+      let steps=row.steps?JSON.parse(row.steps):[off]
+      // Keep the original stage layout fixed, including during late joins.
+      if(!row.steps && game){
+        steps=[{...off,bells:update.bells?{part:0,parts:1}:undefined,
+          scene:{kind:'catch',role:'house',x:0,y:0,w:1,h:1,ratio:1}}]
+      }
+      cue={start:row.starts,steps}
+    }
     // Notes are independent of the room show. A blackout invalidates every old note.
     const notes=act==='poll' && row.notes!=='[]' ? (JSON.parse(row.notes) as Note[])
       .filter(n=>n.rev===row.rev && n.at>now-1450 && n.at<=now+400) : undefined
-    const drift=row.drift?JSON.parse(row.drift):undefined
     const extra=drift && typeof drift.at(-1)==='object'?drift.pop():undefined
     const geometry=extra?.panels?extra:undefined
-    return respond({id:row.id,rev:row.rev,cue,notes,drift,geometry,flight:geometry?undefined:extra})
+    const warmFilm=row.filmUntil&&row.filmUntil>now?true:undefined
+    return respond({id:row.id,rev:row.rev,game,cue,warmFilm,notes,drift,geometry,flight:geometry?undefined:extra})
   }
   if(typeof host!=='string' || !/^[0-9a-f]{48}$/.test(host))return denied()
-  const owner=await db.prepare('SELECT rev,expires FROM rooms WHERE code=? AND owner=? AND expires>?').bind(room,host,now).first<{rev:number,expires:number}>()
+  const owner=await db.prepare("SELECT rev,expires,json_extract(drift,'$.game') AS game FROM rooms WHERE code=? AND owner=? AND expires>?").bind(room,host,now).first<{rev:number,expires:number,game:string|null}>()
   if(!owner)return denied()
+  if(act==='prepareFilm'){
+    // A short host-requested buffer window for the optional movie.
+    // A new show replaces drift, which also cancels any pending request.
+    if(!owner.game)await db.prepare(`UPDATE rooms SET drift=json_set(drift,'$.filmUntil',?)
+      WHERE code=? AND owner=? AND rev=?`).bind(now+90000,room,host,owner.rev).run()
+    return respond({ok:!owner.game})
+  }
   if(act==='lensCreate'){
     if(typeof body.pub!=='string'||!/^[a-zA-Z0-9+/=]{360,450}$/.test(body.pub))return fail('Invalid receiver.')
     const invite=hex(),session=hex()
@@ -304,6 +372,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       }
     }
     const saved=await db.prepare(`UPDATE rooms SET drift=? WHERE code=? AND owner=? AND rev=? AND starts>0
+      AND json_extract(drift,'$.game.visitAt') IS NULL
       AND (starts+16000>? OR instr(cues,'"explore":true')>0) RETURNING rev`)
       .bind(JSON.stringify(views),room,host,body.rev,now).first()
     return respond({ok:!!saved})
@@ -325,7 +394,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
   }
   if(act==='status'){
     const list=await db.prepare('SELECT id,seen,touched,sound,aspect,piano FROM phones WHERE room=? AND touched>? ORDER BY id').bind(room,now-windowMs).all<{piano:number}>()
-    return respond({phones:list.results.map(p=>({...p,...clientCapabilities(p.piano)})),rev:owner.rev,expires:owner.expires})
+    return respond({phones:list.results.map(p=>({...p,...clientCapabilities(p.piano)})),rev:owner.rev,expires:owner.expires,game:owner.game?JSON.parse(owner.game):undefined})
   }
   if(act==='close'){
     await db.prepare('DELETE FROM rooms WHERE code=? AND owner=?').bind(room,host).run()
@@ -334,8 +403,15 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
   if(act==='paint'){
     const cues=cleanCues(body.cues)
     if(!cues||!Number.isInteger(body.delay)||body.delay<0||body.delay>8000)return fail('Invalid colour sequence.')
-    const start=body.delay===0?0:Date.now()+body.delay
-    const rev=await db.prepare("UPDATE rooms SET drift='{}',cues=?,starts=?,rev=rev+1 WHERE code=? AND owner=? RETURNING rev").bind(JSON.stringify(cues),start,room,host).first<{rev:number}>()
+    const entries=Object.entries(cues)
+    let state='{}'
+    if(entries.some(([,steps])=>steps[0].scene?.kind==='catch')){
+      if(!entries.every(([,steps])=>steps[0].scene?.kind==='catch'))return fail('Choose a role for every display.')
+      const game={visitAt:0,target:0,side:1,releaseAt:0,score:0}
+      state=JSON.stringify({game,bells:entries.some(([,steps])=>!!steps[0].bells)})
+    }
+    const start=body.delay===0&&state==='{}'?0:Date.now()+body.delay
+    const rev=await db.prepare("UPDATE rooms SET drift=?,cues=?,starts=?,rev=rev+1 WHERE code=? AND owner=? RETURNING rev").bind(state,JSON.stringify(cues),start,room,host).first<{rev:number}>()
     if(!rev)return closed()
     return respond({rev:rev.rev,start})
   }

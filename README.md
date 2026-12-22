@@ -6,21 +6,26 @@
 
 ![Five glowing phones arranged in an arc](public/sky.svg)
 
-## Try it in 90 seconds
+## Classic sleigh · the default game
 
-1. On a laptop, choose **Host a light show**. With no phones, choose **Silent preview** to see the animation.
-2. Have a few people scan the **Join the lights** QR and tap to join. Each can use mobile data or Wi-Fi. Line up the screens, mixing portrait and landscape.
-3. Choose **Start camera** for the laptop webcam. For a wider view, choose **Phone camera** and scan its private QR with a spare phone. Tap **Start rear camera**, allow camera access and keep that phone steady in landscape.
-4. Choose **Quick scan**. The phones show coloured dots briefly to identify themselves. Check the numbered outlines. If a reflection hides one, tilt the screen and use **Retry missed** or place it manually.
-5. Click a phone in the camera view. The selected phone lights up and plays its note. Drag across the screens for a glissando.
-6. Select **Snowfall** and choose **Explore scene**. Keep the camera still and slide a participant phone left, right, up or down. Its display reveals a different part of the same sky. The other phones keep their views. Click a phone to play a note while you explore. Press **Esc** or **Stop** to finish.
+Santa circles the stage until someone raises a phone. The camera reads the coloured windows on that phone’s house, and Santa flies over for a delivery. Tap to drop a gift and add one to the room’s score. Santa returns for another visit. There’s no round timer. **Codex Reset** is an in-game collectible only. It has no redemption value and does not change any Codex account or usage limit.
+
+**Try it alone.** Choose **Host a light show → Classic sleigh → Try solo**. Click the house or **Call Santa**. When he arrives, click **Drop gift**. Repeat as often as you like. This silent rehearsal works on the conductor without a camera or second device.
+
+### Play with the room
+
+1. Choose **Host a light show** on the conductor. Scan the QR on a phone and tap **Join the lights**. Each participant can use mobile data or Wi-Fi. For a one-phone demo, make it a **House** and the conductor will show the stage.
+2. For a wider stage, join extra laptops or phones with the same QR. **Auto select** picks up to six wide screens. Check the stage order, or toggle the numbered buttons to select stage screens from left to right. Leave at least one house for a delivery. People who join during play get houses.
+3. For automatic visits, choose **Start camera** on the conductor or pair a spare phone via the private **Phone camera** QR. Keep the camera steady. **Quick scan** before play can measure stage positions and gaps. It’s optional.
+4. Choose **Start game**, then **Stage view** to fill the conductor window with the sleigh. **Back to desk** restores the controls without interrupting a delivery. With **Camera visits** enabled, hold one house near either end of the stage. Face the whole screen toward the camera, keep its windows level and tilt it slightly to avoid glare. If detection misses, move closer or click the numbered **House** button on the conductor to send Santa manually. Manual visits work without a camera.
+5. With several phones visible, the nearest house to either end of the stage gets the visit. The others wait while they stay in view. When Santa lands, choose **Tap to drop the gift** on the chosen phone. The host can also choose **Drop gift**. If the phone disconnects, **Call Santa back** returns him without scoring. When the house reappears, lower the phone out of view for two seconds before raising it again. Choose **Stop game** or press **Esc** to finish.
 
 ## Director mode
 
-Choose **Director mode** in the conductor header. The six large buttons run silent previews when no phone has joined. With phones connected, a click sends a timed show to the room. **Blackout** or Esc stops playback. The receipt counter measures acknowledgements of the cue, not whether each speaker or screen is working.
+Choose **Director mode** in the conductor header. Use **Classic sleigh** for the game or pick one of six timed shows. Without participants, these controls run silent rehearsals or previews. **Blackout** or Esc stops playback. The receipt counter tracks which devices acknowledged a cue. Check sound and picture separately.
 
-- **Tibo, Please!** is the default 30-second Christmas video. Scan first for a shared wall and keep the screens still during playback. **Fit whole video** preserves the outer edges and leaves extra space dark. Uncheck it for a closer crop. Physical gaps can hide content. The original animation is still available under **Classic sleigh**.
-- The participants download a 5.6 MB, 960 × 540 H.264 video with the original AAC track intact. Wait for the video ready count before starting. The phones use a shared start time and play at normal speed without repeated seeks. One sound-enabled phone plays the song by default to avoid echoes. Choose **Sound on all phones** to opt into multiple speakers. A browser may require a tap for video sound. The conductor stays silent. The local server redirects the clip request to the live site unless you supply your own copy at `public/tibo.mp4`. Video credit from the source metadata is *Tibo, Please!* with vocals by CHiAKi (DiffSinger).
+- **Tibo, Please!** is a 30-second Christmas video. Scan first for a shared wall and keep the screens still during playback. **Fit whole video** preserves the outer edges and leaves extra space dark. Uncheck it for a closer crop. Physical gaps can hide content. The 16-second animated ride is available separately as **Sleigh flight**.
+- Only selecting the movie triggers a download of the 5.6 MB, 960 × 540 H.264 video with the original AAC track intact. Wait for the video ready count before starting. The phones use a shared start time and play at normal speed without repeated seeks. One sound-enabled phone plays the song by default to avoid echoes. Choose **Sound on all phones** to opt into multiple speakers. A browser may require a tap for video sound. The conductor stays silent. The local server redirects the clip request to the live site unless you supply your own copy at `public/tibo.mp4`. Video credit from the source metadata is *Tibo, Please!* with vocals by CHiAKi (DiffSinger).
 - **Jingle Bells** launches a timed 16-second light and music sequence. Turn on **Phone audio** before starting. Use the piano keys or mapped phone targets for individual notes.
 - **Ripple** sends colour outward from the centre. The arrows sweep across the room. Choose a colour and click a group or **Light all**. Groups use the camera order where available and assign unscanned phones by join order. Each phone plays its assigned sequence locally.
 - Quick picture cues use a fixed layout above 16 phones or if the scan is incomplete. Incomplete layouts use join order, with a grid for groups above four in Auto. The regular conductor supports manual pinning and scan retries. A simulated 100-client relay test exercises the crowd cues and video start times. Physical event capacity still needs field testing.
@@ -36,9 +41,9 @@ After a scan, the conductor tunes phones from left to right. On four phones the 
 - Only the selected phone sounds. If it is muted, tap the display, select **Test sound** and check media volume. Refresh and rejoin any phone marked **Refresh**.
 - **Explore scene** keeps a picture show running without the automatic soundtrack. Moving a display pans its picture. Only intentional key presses or clicks play notes. Keep at least two stationary displays in view to help distinguish camera shake from a moving display. With one phone, a textured background helps.
 - **Tabletop lock** under Room view keeps each phone on its original part of the picture even while you move the camera. The animation and piano stay live. Switch it off to let individual displays pan again.
-- For the 16-second show, choose **Classic sleigh** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
+- For the 16-second show, choose **Sleigh flight** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
 
-## Make the bells travel
+## Sleigh flight · make the bells travel
 
 With **Bells follow Santa** enabled, the screen under Santa’s body plays *Jingle Bells*. The reindeer can reach the next phone first. The track keeps time silently across physical gaps and the next speaker picks up mid-song. The camera and conductor stay silent. On a grid the sleigh changes direction on each row.
 
@@ -69,7 +74,7 @@ For two staggered landscape screens, put one above the other. With the camera on
 
 **Track illuminated edges** is enabled by default for camera-assisted Fireworks with up to four displays. Each screen draws a narrow coloured outline. The conductor measures it again during the countdown and follows its angle and position through the show. Grey dotted boxes are saved positions, green boxes show a current match, and an amber dashed box marks an uncertain or missing display. Switch off illuminated edges for a borderless show. Corner dots take precedence if enabled.
 
-For a movement test, refresh the conductor and rejoin from the new QR code. Check for **Display 23** on each phone, then pair the camera with its own QR. The conductor names any display that still needs a refresh. With illuminated edges enabled, an unreadable edge holds the last reliable view. The dashed box disappears after another miss, and the status identifies the missing phone. Keep all four sides visible to resume tracking.
+For a movement test, refresh the conductor and rejoin from the new QR code. Check for **Display 25** on each phone, then pair the camera with its own QR. The conductor names any display that still needs a refresh. With illuminated edges enabled, an unreadable edge holds the last reliable view. The dashed box disappears after another miss, and the status identifies the missing phone. Keep all four sides visible to resume tracking.
 
 The camera phone measures the coloured edges before JPEG compression and includes the rectangles in the encrypted preview. If a measurement is missing, the conductor checks the preview for the same colour. For two screens, the tracker compares background features outside the phones to help distinguish a pan from a slide. A blank table provides fewer reference points. The display limits how fast its crop can move when a lost edge returns.
 
@@ -81,6 +86,7 @@ Optional **Capture test frames** keeps a contact sheet in the conductor tab, eve
 
 ## How the picture moves
 
+- **Classic sleigh** · [The stage planner](public/catch-plan.js) fixes the route at the start. [House detection](public/house.js) reads patterns in the windows. [The conductor](public/catch-desk.js) requests a visit, then [each display](public/catch-play.js) renders it on the shared clock. The relay counts a delivery once, even if the host and guest tap together.
 - **Conductor** · [host.js](public/host.js) schedules light cues, scans the camera and draws numbered boxes. [conduct.js](public/conduct.js) turns the layout and screen aspect ratios into crops of one canvas.
 - **Instrument** · [keyboard.js](public/keyboard.js) assigns keys to device IDs and handles clicks, drags and keyboard shortcuts. [piano.js](public/piano.js) plays short Web Audio chimes and filters duplicate note events. Notes travel through a separate queue per phone so a click leaves the animation clock and position intact.
 - **Camera** · [lens.js](public/lens.js) measures coloured corners before compressing each image. [lens-host.js](public/lens-host.js) decrypts fresh snapshots and hands measurements to the conductor. [beacons.js](public/beacons.js) matches the corner patterns. [edges.js](public/edges.js) follows the previously scanned screen boundaries in the room image during playback. [room-motion.js](public/room-motion.js) updates the crop while the scene keeps playing. [stability.js](public/stability.js) fits a shared camera transformation to the detected corner marks, with background matching for a single display. [display-motion.js](public/display-motion.js) eases position updates on the device’s animation clock.

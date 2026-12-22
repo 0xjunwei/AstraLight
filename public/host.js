@@ -1,3 +1,4 @@
+import {createSleigh} from './catch-desk.js?v=25'
 import {audience,crowdScore} from './director.js?v=23'
 import {playFilm,filmLength,filmSpeaker} from './film.js?v=24'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
@@ -32,6 +33,7 @@ const pins=new Map(), misses=new Map(),retryAt=new Map()
 let scanning=false,lastScan=null,trackingAt=0
 let clients=[], selected=0, color=colors.gold, task=0, busy=false, drawing=false, stroke=[], drag=null
 let stream, flash=0, listKey='', selectedSource, sending=false
+let gameDesk
 let directing=false,deckColor='#ffce54',cueName='',clock=null
 const showKeys=['lights','fireworks','film','snow','aurora','lanterns']
 const say=s=>$('hint').textContent=s
@@ -251,6 +253,7 @@ function outline(pen,pt,w,h,label,confirmed,glow){
  pen.restore()
 }
 function finish(){
+ gameDesk?.end()
  exploring=false;keyboard.clear();clock=null;cueName=''
  flight=null;moving=null;$('trackingInfo').textContent=''
  stopTheatre()
@@ -269,7 +272,7 @@ function blackout(){
 $('reset').onclick=blackout
 $('off').onclick=()=>{cancel();paint(dark).catch(fail);say('Light cleared.')}
 window.addEventListener('pagehide',()=>{
- if(exploring)fetch('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},
+ if(exploring||gameDesk?.live&&!gameDesk.live.local)fetch('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({act:'paint',room,host,cues:{},delay:0}),keepalive:true}).catch(()=>{})
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&e.target.tagName!=='SELECT')blackout()})
@@ -282,6 +285,7 @@ async function run(action,local=false) {
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
 }
 function render(){
+ gameDesk?.setup(busy)
  if(directing)updateDeck()
  keyboard.render(clients,(busy&&!exploring)||drawing,!!selected)
  showInfo()
@@ -291,7 +295,7 @@ function render(){
  const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
  const warning=$('edgeNotice')
  warning.hidden=!outdated.length
- const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 24 on the join page.':''
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 25 on the join page.':''
  if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
@@ -346,6 +350,10 @@ function render(){
    for(const pt of pendingBoxes.get(id))outline(ctx,pt,w,h,num(id)+'?',false)
  }
  if(boxes)for(const pt of candidates)outline(ctx,pt,w,h,pt.label,false)
+ if(gameDesk?.live){
+   for(const [id,pt] of gameDesk.live.found)outline(ctx,pt,w,h,'House '+num(id),true,'#70ffd2')
+   return
+ }
  for(const p of clients){
    const pt=pins.get(p.id);if(!pt)continue
    const x=pt.x*w,y=pt.y*h, ringing=keyboard.lit.has(p.id)
@@ -387,9 +395,10 @@ async function poll() {
    const result=await api('status')
    if(closed)return
    clients=result.phones.map(p=>({...p,color:clients.find(c=>c.id===p.id)?.color || dark}))
+   gameDesk?.update(result)
    latestRev=Math.max(latestRev,result.rev);refreshLocal()
    adjustFlight()
-   if(!busy && last===0 && clients.length>0) say('Play a key below or start the camera and choose Quick scan to map phones.')
+   if(!busy && last===0 && clients.length>0) say($('showKind').value==='catch'?'Check the screen roles in Classic sleigh, then choose Start game.':'Play a key below or start the camera and choose Quick scan to map phones.')
    if(selected && !ids().includes(selected))selected=0
    render()
  }catch{ $('status').textContent='Reconnecting to the room…' }
@@ -469,7 +478,7 @@ const frameReady=()=>remote?performance.now()-remote.received<2000:video.readySt
 const lens=initLens(access,qr,next=>{
  const {w,h}=next.measurement
  if(!remote||remote.measurement.w!==w||remote.measurement.h!==h){
-   if(remote&&busy)blackout()
+   if(remote&&busy&&!gameDesk?.live)blackout()
    pins.clear();pendingBoxes.clear();historyFrames.length=0;lastScan=null
    selectedSource='phone';stage.classList.add('live')
    stage.style.aspectRatio=w+'/'+h;stage.style.width='min(100%, '+(68*w/h)+'vh)'
@@ -488,7 +497,7 @@ function stopCam(){
  endSharing?.()
  // Keep the opted-in contact sheet in this tab until deletion or refresh.
  $('captureTest').checked=false
- if($('track').checked)blackout()
+ if($('track').checked&&!gameDesk?.live)blackout()
  if(stream&&!remote)stream.getTracks().forEach(track=>track.stop())
  lens.stop();remote=null;$('phoneCamera').hidden=false
  stage.style.width='';stage.style.aspectRatio=''
@@ -902,7 +911,7 @@ function stopTheatre(){
  $('stopShow').hidden=true
  $('showProgress').style.width='0'
 }
-const showTitles={film:'Tibo, Please!',santa:'Classic sleigh',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
+const showTitles={film:'Tibo, Please!',santa:'Sleigh flight',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
 function gapMode(){
  if($('showKind').value==='lights')return 'touch'
  return $('gaps').value==='custom'?Number($('gapSize').value)/100:$('gaps').value||'auto'
@@ -911,11 +920,15 @@ function tuning(kind){
  return settings[kind]||{rate:1,density:1}
 }
 function controlsFor(kind){
+ const game=kind==='catch'
+ $('layoutLabel').hidden=game
+ $('previewShow').hidden=$('playShow').hidden=game
+ $('checkPhones').textContent=game?'Check device numbers':'Check order & sound'
  $('filmOption').hidden=kind!=='film'
  $('filmGroup').hidden=kind!=='film'||clients.length<2||!$('bellsOn').checked
  const santa=kind==='santa',custom=gapMode()!=='touch'&&$('gaps').value==='custom'
- $('tuning').hidden=kind==='lights'
- $('soundLabel').textContent=santa?'Bells follow Santa':kind==='film'?'Movie audio':'Jingle Bells on phones'
+ $('tuning').hidden=game||kind==='lights'
+ $('soundLabel').textContent=santa||game?'Bells follow Santa':kind==='film'?'Movie audio':'Jingle Bells on phones'
  $('flightHint').hidden=!santa
  $('gapSlider').hidden=!custom
  $('gapValue').textContent=$('gapSize').value+'%'
@@ -952,14 +965,19 @@ function showInfo(){
  if(kind==='film' && count){
    const prepared=clients.filter(p=>p.filmReady).length
    const old=clients.filter(p=>p.filmReady===undefined)
-   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 24':'')
+   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 25':'')
  }
  if(busy)return
  controlsFor(kind)
- $('liveOption').hidden=kind==='lights'||kind==='film'
+ $('liveOption').hidden=kind==='lights'||kind==='film'||kind==='catch'
  $('rimOption').hidden=kind!=='fireworks'||!stream||!count||count>4||$('cornerDots').checked
- $('explore').hidden=kind==='lights'||kind==='film'
+ $('explore').hidden=kind==='lights'||kind==='film'||kind==='catch'
  $('explore').disabled=!stream||!count||count>16
+ if(kind==='catch'){
+   $('orderInfo').textContent='Use the Classic sleigh panel below Room view to start the game. Press Esc to stop.'
+   $('gapInfo').textContent=''
+   return
+ }
  if(!count){
    const hints={film:'30-second video with the original soundtrack. Hold the phones still.',santa:'One sleigh flies across portrait and landscape screens.',snow:'Snow falls through one shared sky.',lights:'Colour travels with the bells.',aurora:'Waves of colour sweep across the night sky.',lanterns:'Glowing lanterns rise through the room.',fireworks:'Fireworks light up Marina Bay across the screens.'}
    const layouts={auto:kind==='santa'?'Line phones up left to right.':'Scan to detect rows.',row:'Place phones side by side.',stack:'Place phones one above another.',grid:'Arrange the phones in a grid.'}
@@ -991,6 +1009,7 @@ function showLayout(){
 }
 $('rim').onchange=$('cornerDots').onchange=$('layout').onchange=showInfo
 $('showKind').onchange=()=>{
+ if($('showKind').value==='film')api('prepareFilm').catch(fail)
  const {rate,density}=tuning($('showKind').value)
  $('rate').value=rate*100;$('density').value=density*100
  showInfo()
@@ -1010,6 +1029,7 @@ $('checkPhones').onclick=()=>{
 }
 function startPerformance(local,explore=false,quick=false){
  const kind=$('showKind').value, music=!local && !explore && $('bellsOn').checked
+ if(kind==='catch')return gameDesk.begin(local)
  if(explore&&(!stream||!clients.length||clients.length>16||kind==='lights')){
    say('To explore, start a camera, join 1–16 phones and choose a picture show.')
    return
@@ -1056,6 +1076,8 @@ function startPerformance(local,explore=false,quick=false){
    if(!local && !clients.length){say('No phones awake. Reopen the phone page and play again.');return}
    if(explore&&!canFollow()){say('Check the camera and joined phones before exploring.');return}
    if(movie&&!local){
+     if(clients.some(p=>p.filmReady===false))await api('prepareFilm')
+     if(t!==task)return
      const deadline=performance.now()+6500
      while(clients.some(p=>p.filmReady===false)&&performance.now()<deadline){
        say('Buffering video · '+clients.filter(p=>p.filmReady).length+' / '+clients.length+' ready')
@@ -1289,7 +1311,14 @@ function updateDeck(){
  })
  const received=clients.filter(c=>plan?.cues[c.id]&&c.seen===plan.rev).length
  $('ack').textContent=plan&&Object.keys(plan.cues).length&&n&&!clock?.local?received+' / '+Object.keys(plan.cues).length+' received':n?clients.filter(c=>c.sound===1).length+' audio ready':''
- if(!busy&&n)$('ack').textContent=clients.filter(p=>p.filmReady).length+' / '+n+' video ready'
+ if(gameDesk?.live){
+   $('ack').textContent=gameDesk.live.game.score+' delivered'
+   $('signal').textContent='Classic sleigh'
+   $('elapsed').hidden=true
+   return
+ }
+ $('elapsed').hidden=false
+ if(!busy&&n&&$('showKind').value==='film')$('ack').textContent=clients.filter(p=>p.filmReady).length+' / '+n+' video ready'
  $('signal').textContent=clock?clock.title:scanning?'Scanning':busy?'Preparing…':n?'Ready':'Preview'
  $('elapsed').value=clock?Math.max(0,Math.min(1,(now()-clock.start)/clock.duration)):0
 }
@@ -1347,7 +1376,14 @@ for(const [i,id] of ['zone0','zone1','zone2','whole'].entries()){
 }
 
 function boot(){
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','24')
+ gameDesk=createSleigh({phones:()=>clients,pins,now,send,api,run,current:t=>task===t,blackout,cancel,say,render,record:recordTest,
+    camera:()=>!!stream,read:last=>{
+      if(!frameReady()||last===frameTime())return
+      const key=frameTime(),w=Math.min(1120,frameWidth())
+      const data=grab(w)
+      return {data,key,w,h:capture.height}
+    }})
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','25')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

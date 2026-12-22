@@ -55,6 +55,9 @@
     #place strong{font-size:48vmin;letter-spacing:-.07em}
     #film{position:absolute;pointer-events:none;max-width:none;max-height:none;object-fit:fill;background:#030710}
     #videoRetry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:30px;background:var(--gold);color:#091529;padding:12px 20px;font-weight:bold;border:none;z-index:2}
+    #catchTap{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;color:#17203b;touch-action:manipulation}
+    #catchTap span{position:absolute;top:87%;left:50%;transform:translate(-50%,-50%);background:#ffdc83;box-shadow:0 4px 18px #07112c88,0 0 0 5px #ffdc832e;font-size:clamp(15px,4.4vmin,24px);font-weight:750;letter-spacing:-.02em;border:1px solid #ffffde;border-radius:99px;white-space:nowrap;padding:.64em 1.25em}
+    #catchTap:active span{background:#fff6cd}
     #scene {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     .displayHelp {max-width:33ch;margin:6px auto 8px;color:#c6d3ed;font-size:14px}
     .displayHelp summary {color:var(--cyan);cursor:pointer;padding:7px}
@@ -132,7 +135,7 @@
       </svg>
       <p class="room">Room <strong id="code"></strong></p>
       <h1>Be part of<br><span>the light show.</span></h1>
-      <p class="instructions">Face the host’s camera. Tap for controls. Joining preloads the 5.6 MB show video.</p>
+      <p class="instructions">Hold your phone upright for a house. Face the host’s camera and tap when Santa arrives.</p>
       <label id="entry" hidden>Room code
         <input id="roomInput" type="text" inputmode="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
       </label>
@@ -144,7 +147,7 @@
         <p id="steps"></p>
       </details>
       <a id="another" href="/join.html?display=1">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 24</small>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 25</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -160,6 +163,7 @@
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
     <div id="tone"><strong id="toneName"></strong><span id="tonePhone"></span></div>
+    <button type="button" id="catchTap" hidden><span>Tap to drop the gift</span></button>
     <footer hidden id="tray"><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
@@ -168,6 +172,8 @@
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
+    import {playCatch} from './catch-play.js?v=25';
+    import {newerGame,idleGame} from './catch-plan.js?v=25';
     import {animateScene} from './scene.js?v=21';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
@@ -275,7 +281,7 @@
     }
     function scheduleAudio(s) {
       const first=s.cue?.steps?.[0], bell=first?.bells;
-      if(first?.scene?.kind==='film')return;
+      if(['film','catch'].includes(first?.scene?.kind))return;
       if(!bell || s.quiet || !soundReady() || document.hidden || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start, length=first.place?1350:16000;
       if(elapsed()>=length)return;
@@ -491,6 +497,28 @@
       const scene=s.cue?.steps?.[0]?.scene;
       if(!scene || document.hidden || s.stopScene || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start;
+      if(scene.kind==='catch'){
+        const rev=s.rev,clock=()=>Date.now()+s.offset;
+        rewind();$('testBell').hidden=true;
+        s.stopScene=playCatch({canvas:$('scene'),scene,id:s.id,start:s.start,now:clock,
+          game:()=>s.game,button:scene.role==='house'?$('catchTap'):null,
+          tap:async visitAt=>{
+            if(active!==s||rev!==s.rev)return false;
+            if($('soundChoice').checked)audioCtx?.resume().catch(()=>{});
+            const response=await relay('release',s,{signal:AbortSignal.timeout(4000)}, {visitAt,rev});
+            const packet=await response.json();
+            if(active!==s||packet.rev!==s.rev||!packet.ok)return false;
+            s.game=newerGame(s.game,packet.game);return true;
+          },
+          note:midi=>{
+            if(active!==s||rev!==s.rev||!pianoReady()||!s.cue?.steps[0].bells)return;
+            try{
+              const end=chime(audioCtx,midi,speaker(audioCtx));voices.add(end);
+              setTimeout(()=>voices.delete(end),1250);
+            }catch{}
+          }});
+        return;
+      }
       if(scene.kind==='film'){
         if(elapsed()>=filmLength)return;
         rewind();
@@ -528,7 +556,7 @@
         $('place').hidden=!next.place;
         if(next.place){
           $('ordinal').textContent=next.place.n;
-          $('outOf').textContent='of '+next.place.total+' phones';
+          $('outOf').textContent='of '+next.place.total+' · Device #'+s.id;
         }
         if(next.at===30000&&s.cue.steps[0]?.scene?.kind==='film'){
           // Give the decoder time to finish the final syllable. A new cue,
@@ -557,6 +585,7 @@
       if (data.rev !== s.rev || !s.cue) {
         stopShow(s);
         s.rev = data.rev;
+        s.game=idleGame();
         s.cue = data.cue;
         if(s.cue?.steps?.[0]?.scene){controls(false);if($('help').open)$('help').close()}
         s.index = 0;
@@ -564,6 +593,8 @@
         if (!s.cue?.steps.length) paint();
       }
       const scene=s.cue?.steps?.[0]?.scene;
+      if(!s.film && (data.warmFilm || scene?.kind==='film') && $('film').dataset?.src)s.film=prepareFilm($('film'));
+      if(scene?.kind==='catch')s.game=newerGame(s.game,data.game);
       if(scene && scene.kind!=='film' && Array.isArray(data.drift) && (data.drift.length===5 || data.drift.length===7)){
         const [x,y,w,h,ratio]=data.drift;
         if(x!==scene.x || y!==scene.y || w!==scene.w || h!==scene.h || ratio!==scene.ratio){
@@ -607,8 +638,8 @@
       $('status').textContent = 'Reconnecting…';
     }
 
-    function relay(act, s, options = {}) {
-      const body = {act, room, token:s.token, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+    function relay(act, s, options = {}, fields = {}) {
+      const body = {...fields, act, room, token:s.token, catchReady:true, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
       if (act === 'poll') body.seen = s.rev;
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},
@@ -645,7 +676,7 @@
         if (active === s) {
           const quick=!s.offline && s.id!=null && (s.id<=16 || Date.now()<s.fastUntil);
           const filmPlaying=scene?.kind==='film' && Date.now()+s.offset<s.start+filmLength;
-          s.pollTimer=setTimeout(()=>poll(s),filmPlaying?360:Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
+          s.pollTimer=setTimeout(()=>poll(s),scene?.kind==='catch'?(scene.role==='stage'||s.game?.target===s.id?165:420):filmPlaying?360:Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
         }
       }
     }
@@ -667,8 +698,6 @@
       $('light').hidden = false;
       $('status').textContent = 'Joining…';
       controls(false);fitDisplay();fullscreen();
-      const video=$('film');
-      if(video.dataset?.src)s.film=prepareFilm(video);
       paint();
       keepAwake();
       s.watchdog = setTimeout(() => disconnected(s), 5000);

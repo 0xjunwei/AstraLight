@@ -1,0 +1,52 @@
+#sleighButton,#cue-catch{background:linear-gradient(120deg,#3c1f38,#232446);border-color:#986277;color:#ffdf91}
+#sleighButton:hover,#cue-catch:hover{border-color:#ffcb72}
+#cue-catch{display:flex;gap:12px;font-size:16px;justify-content:center;align-items:center;min-height:56px}
+#cue-catch img{width:74px}
+#cue-catch span{font-size:11px;letter-spacing:1.5px;color:#9cebdc}
+#gamePanel{border:1px solid #485579;border-radius:16px;background:radial-gradient(ellipse at 98% 0,#41244299,transparent 60%),linear-gradient(135deg,#132a47,#131c36);margin:14px 0 10px;padding:15px 17px}
+#gamePanel p,#gameLine{font-size:14px;color:#d6e0f4;line-height:1.45;margin:9px 0}
+#gamePanel small{font-size:11px;letter-spacing:1.7px;color:#90eddf}
+#gamePanel h2{line-height:1.2;margin:0}
+.gameName{display:flex;align-items:center;gap:14px}
+.gameName img{width:clamp(60px,8vw,105px);filter:drop-shadow(0 3px 10px #f7ce8b33)}
+#gifts{border-radius:30px;font-size:14px;padding:6px 13px;color:#ffe4a5;background:#412c39;border:1px solid #875c59;font-variant-numeric:tabular-nums}
+#gameLine{font-size:16px;font-weight:650;color:#ffe29d}
+#cast .row{justify-content:space-between;flex-direction:row-reverse}
+#cast #autoStage{font-size:13px}
+#route{font-size:14px;color:#ffe29d;font-weight:650}
+#roles,#homes{margin:6px 0 0;display:flex;gap:7px;flex-wrap:wrap;max-height:122px;overflow:auto;padding:2px}
+#roles:empty,#homes:empty{display:none}
+#gamePanel button{min-height:39px}
+#gamePanel .text{min-height:28px}
+#roles button,#homes button{padding:6px 12px;border-radius:9px;background:#0c1931;font-variant-numeric:tabular-nums;font-size:14px}
+#roles button[aria-pressed=true]{background:#123e4a;color:#acfff6}
+#homes .found{border-color:#93f9cf;color:#98fadc}
+#homes .visiting{background:#51374b;border-color:#ffdb88;color:#ffdf96;opacity:1}
+.gameActions{border-top:1px solid #ffffff20;margin-top:12px;padding-top:12px}
+.gameActions button{font-size:15px}
+#autoLabel{color:#c5d2ea;display:flex;align-items:center;gap:5px;font-size:14px}
+#gamePanel #gameHelp{font-size:14px;margin-bottom:0;color:#b9cce4}
+#village{display:flex;position:absolute;inset:0;z-index:3;background:#060c1c;gap:5px;cursor:default}
+#runway,#modelHouse{display:block;width:100%;height:100%;min-width:0}
+#runway{flex:1 1 0}
+#playHouse{position:relative;flex:0 0 29%;min-width:0}
+#modelTap{position:absolute;inset:0;background:none;border:0;width:100%;height:100%;color:#112140;padding:0}
+#modelTap span{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);font-weight:750;font-size:clamp(11px,1.5vw,17px);background:#ffda7e;padding:8px 12px;border-radius:22px;white-space:nowrap}
+#monitor.gameRunning #piano,#monitor.gameRunning #performance,#monitor.gameRunning #performance~*,#monitor.gameRunning #boxLegend{display:none}
+#monitor.gameRunning #tools{margin-top:5px}
+#monitor.gameRunning #tools>:not(#openShare,#shareStatus,#stopShare,#viewTest){display:none}
+#monitor.gameRunning #hint{display:none}
+#monitor.gameRunning #viewOptions{display:none}
+#monitor.gameRunning #overlay{pointer-events:none}
+@media(max-width:740px){
+ #gamePanel{padding:12px}.gameName img{width:55px}.gameName{gap:6px}
+ #gamePanel h2{font-size:18px}
+ #gifts{padding:4px 9px;font-size:12px}
+ #gamePanel small{font-size:10px}
+}
+body:has(#stage.spotlight){overflow:hidden}
+#monitor #stage.spotlight{position:fixed;inset:0;z-index:100;width:100%!important;height:100%;max-height:none;aspect-ratio:auto!important;border-radius:0;margin:0}
+#stageHud{position:absolute;z-index:2;top:clamp(10px,2.6vh,30px);left:clamp(10px,2.4vw,36px);display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#stageHud strong,#stageHud button{color:#fff4da;border:1px solid #fff2bc4d;border-radius:99px;background:#041630cc;box-shadow:0 3px 12px #050c1a40;padding:.58em 1em;min-height:0;font-size:clamp(12px,1.15vw,18px)}
+#stageHud strong{color:#ffdc84;font-variant-numeric:tabular-nums}
+#stageHud button:hover{background:#2e4165}
