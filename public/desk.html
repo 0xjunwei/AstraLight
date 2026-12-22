@@ -123,7 +123,7 @@ button.gold{font-weight:700}
 #performance .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(157px,100%),1fr));gap:10px;flex:1 1 328px;max-width:390px;min-width:0}
 .choices label{display:grid;gap:4px;min-width:0}
 .choices label span{color:#becce5;font-size:13px;font-weight:600}
-#performance select,#cameraList{
+#performance select,#cameraList,#houseEdge{
  -webkit-appearance:none;appearance:none;min-height:44px;text-align:left;
  padding:9px 38px 9px 13px;line-height:1.4;border-color:#496086;color:#f6f9ff;
  background:#101c37 url("/chevron.svg") no-repeat right 13px center / 14px 10px;
@@ -141,7 +141,7 @@ select option{background:#101c37;color:#f6f9ff}
 #performance .showActions button{min-height:44px}
 #performance .showControls{gap:12px 16px;align-items:end}
 @media(max-width:1050px){#performance .choices{max-width:none}}
-@media(forced-colors:active){#performance select,#cameraList{appearance:auto;background-image:none;padding-right:8px}}
+@media(forced-colors:active){#performance select,#cameraList,#houseEdge{appearance:auto;background-image:none;padding-right:8px}}
 #performance button{padding:8px 12px}
 #showTrack{background:#405079;height:4px;overflow:hidden;border-radius:4px;margin-top:10px}
 #showProgress{background:#ffdc83;width:0;height:100%;transition:width 80ms linear}
@@ -183,7 +183,7 @@ select option{background:#101c37;color:#f6f9ff}
 @media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 <link rel="stylesheet" href="/director.css?v=23">
-<link rel="stylesheet" href="/sleigh.css?v=26">
+<link rel="stylesheet" href="/sleigh.css?v=27">
 </head>
 <body>
 <main>
@@ -258,6 +258,15 @@ select option{background:#101c37;color:#f6f9ff}
 </div>
 </div>
 <div id="gameBody">
+<label id="entryRoute">House position
+<select id="houseEdge" aria-label="House position">
+<option value="auto">Auto · camera or pins</option>
+<option value="top">Above the stage</option>
+<option value="bottom">Below the stage</option>
+<option value="left">Left of the stage</option>
+<option value="right">Right of the stage</option>
+</select>
+</label>
 <div id="cast">
 <p>Select the stage screens from left to right. Each remaining phone gets a house.</p>
 <div class="row"><button id="autoStage" class="text">Auto select</button><span id="route"></span></div>
@@ -406,5 +415,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=26"></script>
+<script type="module" src="/host.js?v=27"></script>
 </body></html>

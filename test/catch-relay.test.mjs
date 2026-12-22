@@ -185,3 +185,28 @@ test('simultaneous visits, taps and late arrivals share one exclusive target',as
   assert.equal((await call('release',{...phone(target),rev,visitAt})).ok,false)
   assert.equal((await call('status',owner)).game.score,1)
 })
+
+test('vertical visits keep the exit point through a tap and clear it for a later side visit',async t=>{
+ const {call,owner,phone,advance,rev,visit}=await setup(t)
+ const send=portal=>call('visit',{...owner,rev,id:2,side:1,portal})
+ for(const portal of [{edge:'top',x:-.1},{edge:'bottom',x:1.02},{edge:'x',x:.55},{}])assert.equal((await send(portal)).ok,false)
+ const portal={edge:'top',x:.736}
+ const seam={width:.44,y:.075,gap:.12}
+ for(const bad of [{...seam,gap:1},{...seam,y:-1},{...seam,width:'x'},{}])
+   assert.equal((await call('visit',{...owner,rev,id:2,side:1,portal,seam:bad})).ok,false)
+ const {game}=await call('visit',{...owner,rev,id:2,side:1,portal,seam})
+ assert.deepEqual(game.seam,seam)
+ assert.deepEqual(game.portal,portal)
+ assert.equal((await visit(3)).ok,false)
+ advance(4000)
+ const tap=await call('release',{...phone(2),rev,visitAt:game.visitAt})
+ assert.deepEqual(tap.game.portal,portal)
+ assert.deepEqual(tap.game.seam,seam)
+ assert.equal(tap.game.score,1)
+ await call('poll',phone(3));advance(5100)
+ const next=await visit(3,-1)
+ assert.equal(next.ok,true)
+ assert.equal(next.game.portal,undefined)
+ assert.equal(next.game.seam,undefined)
+ assert.equal(next.game.side,-1)
+})

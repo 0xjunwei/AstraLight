@@ -59,3 +59,11 @@ body:has(#stage.spotlight){overflow:hidden}
 #timedStatus{color:#99e7e4;font-size:14px;font-variant-numeric:tabular-nums}
 #timedDemo p{margin:7px 0 12px}
 @media(max-width:640px){#demoModes button{padding:6px 4px;font-size:13px}#demoModes button span{display:block;margin:0}}
+#entryRoute{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#c8d8ed;font-size:14px;font-weight:600;margin:12px 0}
+#houseEdge{min-width:200px}
+#village[data-house=left]{flex-direction:row-reverse}
+#village:is([data-house=top],[data-house=bottom]){flex-direction:column;align-items:center}
+#village[data-house=top]{flex-direction:column-reverse}
+#village:is([data-house=top],[data-house=bottom]) #runway{min-height:0}
+#village:is([data-house=top],[data-house=bottom]) #playHouse{flex:0 0 42%;min-height:0;width:clamp(93px,16%,230px);overflow:hidden;border-radius:9px}
+#village:is([data-house=top],[data-house=bottom]) #modelHouse{position:absolute;inset:0}

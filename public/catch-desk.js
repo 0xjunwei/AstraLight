@@ -1,12 +1,12 @@
-import {catchPlan,defaultStage,canDrop,isFlying,idleGame,newerGame,houseTracker} from './catch-plan.js?v=25'
+import {catchPlan,defaultStage,canDrop,isFlying,idleGame,newerGame,houseTracker,houseCentre,stageGeometry,visitRoute} from './catch-plan.js?v=27'
 import {detectHouses} from './house.js?v=25'
-import {playCatch} from './catch-play.js?v=25'
+import {playCatch} from './catch-play.js?v=27'
 
 const $=id=>document.getElementById(id)
 const label=(el,msg)=>{if(el.textContent!==msg)el.textContent=msg}
 const count=(n,word)=>n+' '+word+(n===1?'':'s')
 const tag=id=>'#'+id
-export function createSleigh({phones,pins,now,camera,read,send,api,run,current,blackout,cancel,say,render,record}){
+export function createSleigh({phones,pins,now,camera,ratio,read,send,api,run,current,blackout,cancel,say,render,record}){
  let session=null,manual=null,listKey='',homesKey=''
  const players=()=>phones().filter(p=>p.catchReady)
  const order=()=>manual===null?defaultStage(players(),pins):manual.filter(id=>players().some(p=>p.id===id))
@@ -64,6 +64,7 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
      label($('timedStatus'),busy?$('hint').textContent:!n?'Silent preview on this laptop':detail)
      return
    }
+   if(!s)$('houseEdge').disabled=false
    $('cast').hidden=$('launchGame').hidden=$('practice').hidden=!!s
    $('visits').hidden=$('stopGame').hidden=$('openStage').hidden=!s
    $('autoLabel').hidden=!camera()||!!s?.local
@@ -71,28 +72,30 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
    if(s)return
    $('recall').hidden=$('deliver').hidden=true
    const ids=order(),live=players()
-   const old=phones().filter(p=>!p.catchReady)
+   const old=phones().filter(p=>!p.verticalReady)
    editRoles()
    $('autoStage').hidden=!live.length
    $('launchGame').disabled=!live.length
    label($('route'),(ids.length?ids.map(tag).join(' → '):'Conductor stage')+'  ·  '+count(live.length-ids.length,'house'))
-   label($('gameHelp'),old.length?'Refresh '+old.slice(0,5).map(p=>tag(p.id)).join(', ')+' and rejoin on Display 25.':
+   label($('gameHelp'),old.length?'Refresh '+old.slice(0,5).map(p=>tag(p.id)).join(', ')+' and rejoin on Display 27.':
     !live.length?'Join a phone, or try both sides here with Try solo.':
     ids.length===live.length?'Join a phone during the game or switch a screen above to House.':
-    camera()?'Santa visits one house at a time. Hold up its coloured windows and tap when he arrives.':
-    'Santa visits one house at a time. Start a camera or choose a house during play.')
+    camera()?'Quick scan maps laptop edges for automatic flights above, below or beside the stage.':
+    'Start the camera for automatic visits or choose a house position and send Santa manually.')
  }
  function controls(s){
    const g=s.game,t=now(),free=isFlying(g,t),ready=canDrop(g,t),ids=houses(s)
    const where=s.local?'the house':'house '+tag(g.target)
    const active=!free&&!g.releaseAt
+   $('houseEdge').disabled=!free||!!s.pending
+   const edge=g.portal?.edge||(g.side===-1?'left':'right')
    const disconnected=active&&!ids.includes(g.target)
    const missing=s.stage.filter(id=>!players().some(p=>p.id===id))
    const msg=s.error&&s.error.until>t?s.error.message:
      t<s.start?'Get ready for takeoff…':
      disconnected?'House '+tag(g.target)+' disconnected. Call Santa back or let it rejoin.':
      ready?'Santa is at '+where+' · Tap the house to drop a gift':
-     active?'Santa is flying to '+where:
+     active?'Santa is flying to '+where+' · '+edge+' edge':
      !free?(g.recalled?'Santa is returning':'Gift delivered! Santa is returning to the stage.'):
      !ids.length?'Santa is circling · Join a phone to add a house':
      s.local?'Santa is circling · Click the house to call him':
@@ -109,7 +112,9 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
    $('nextHouse').hidden=!free||!s.next
    $('nextHouse').disabled=!!s.pending
    label($('nextHouse'),s.local?'Call Santa':'Visit '+tag(s.next))
-   const help=missing.length?'Reconnect stage '+missing.map(tag).join(', ')+' or restart with the remaining screens.':
+   const stale=players().filter(p=>!p.verticalReady)
+   const help=!s.local&&stale.length?'For vertical flights, refresh '+stale.slice(0,6).map(p=>tag(p.id)).join(', ')+' on Display 27.':
+     missing.length?'Reconnect stage '+missing.map(tag).join(', ')+' or restart with the remaining screens.':
      disconnected?'The phone can rejoin with the same tab and room code.':
      ready?(s.local?'Click Drop gift in the scene.':'Only the chosen house gets the gift. Use Drop gift here as a backup.'):
      s.local?'Silent rehearsal · Click the house, then tap Santa. Play again as often as you like.':
@@ -119,7 +124,7 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
    if($('hint').textContent!==msg)say(msg)
    $('deliver').hidden=!ready||disconnected
    $('recall').hidden=!active||s.local
-   $('deliver').disabled=$('recall').disabled=!!s.pending
+   $('deliver').disabled=$('recall').disabled=!!s.pending||!ready
    const key=JSON.stringify([ids,free,active?g.target:0,!!s.pending,[...s.found.keys()]])
    if(homesKey===key)return
    homesKey=key
@@ -133,16 +138,15 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
      $('homes').append(b)
    }
  }
- function edges(s){
-   const a=pins.get(s.stage[0]),b=pins.get(s.stage.at(-1))
-   return a&&b?[{x:a.x-(a.w||0)/2,y:a.y},{x:b.x+(b.w||0)/2,y:b.y}]:[{x:.2,y:.5},{x:.8,y:.5}]
+ function geometry(s){
+   return stageGeometry(s.stage,pins,s.cues,ratio())
  }
  async function command(s,act,fields){
    if(s!==session||s.pending||!current(s.t))return false
    s.pending=true
    try{
      if(s.local){
-       if(act==='visit')s.game={...idleGame(),target:1,visitAt:now()+250,score:s.game.score}
+       if(act==='visit')s.game={...idleGame(),...fields,target:1,visitAt:now()+250,score:s.game.score}
        else if(canDrop(s.game,now()))s.game={...s.game,score:s.game.score+1,releaseAt:now()+650}
        return true
      }
@@ -157,49 +161,52 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
      return false
    }finally{s.pending=false}
  }
- async function visit(s,id,side){
+ async function visit(s,id,route){
    if(!isFlying(s.game,now())||!houses(s).includes(id))return
-   const pt=s.found.get(id)||pins.get(id)
-   const [a,b]=edges(s)
-   if(!side)side=pt&&pt.x<(a.x+b.x)/2?-1:1
-   if(await command(s,'visit',{id,side})){
+   const pt=s.local?null:s.centres.get(id)||pins.get(id)
+   const {side,portal,seam}=route||visitRoute(pt,geometry(s),$('houseEdge').value)
+   const vertical=s.local||players().filter(p=>s.stage.includes(p.id)||p.id===id).every(p=>p.verticalReady)
+   if(await command(s,'visit',{id,side,...(vertical?{portal,seam}:{})})){
      s.tracker.mark(id,now())
    }
  }
  function scan(s){
    const ids=houses(s),at=now()
    s.auto=!s.local&&!!camera()&&$('autoVisit').checked
-   if(!s.auto||!ids.length){s.found.clear();s.queue=[];return}
+   if(!s.auto||!ids.length){s.found.clear();s.centres.clear();s.queue=[];return}
    const f=read(s.frame)
    if(!f){
-     if(at-s.lastFrame>1500){s.found.clear();s.queue=[]}
+     if(at-s.lastFrame>1500){s.found.clear();s.centres.clear();s.queue=[]}
      return
    }
    s.frame=f.key;s.lastFrame=at
    s.found=detectHouses(f.data,f.w,f.h,ids)
-   const candidates=s.tracker.observe(s.found,at,edges(s),s.game)
+   const aspects=new Map(players().map(p=>[p.id,p.aspect]))
+   s.centres=new Map([...s.found].map(([id,p])=>[id,houseCentre(p,aspects.get(id),f.w/f.h)]))
+   const candidates=s.tracker.observe(s.centres,at,geometry(s),s.game,$('houseEdge').value)
    s.queue=candidates.map(p=>p.id)
    const first=candidates[0]
    const houseVisible=!s.game.releaseAt||at>=s.game.releaseAt+6100
    if(first&&houseVisible&&at-s.start>2900&&isFlying(s.game,at)&&!s.pending&&at>s.retry){
      s.retry=at+1350
-     visit(s,first.id,first.side)
+     visit(s,first.id,first)
    }
  }
  function begin(local=false){
    const stage=local?[]:order()
-   if(!local&&!players().length){say('Join on Display 25, or choose Try solo.');return}
+   if(!local&&!players().length){say('Join on Display 27, or choose Try solo.');return}
    const cues=local?{}:catchPlan(players(),pins,stage,$('bellsOn').checked)
    run(async t=>{
      say('Preparing Classic sleigh…')
      const reply=local?{start:now(),rev:-1}:await send(cues,1550)
      if(!current(t))return
-     const s=session={t,stage,local,...reply,game:idleGame(),found:new Map(),tracker:houseTracker(),
+     const s=session={t,stage,local,cues,centres:new Map(),...reply,game:idleGame(),found:new Map(),tracker:houseTracker(),
        lastFrame:0,retry:0,queue:[],pending:false,auto:!local&&!!camera()&&$('autoVisit').checked,stops:[]}
      homesKey=''
      const show=local||!camera()||!stage.length
      $('village').hidden=!show
      $('playHouse').hidden=!local
+     soloLayout()
      const options={start:s.start,now,game:()=>s.game}
      s.mirror=()=>playCatch({...options,canvas:$('runway'),id:0,scene:{role:'stage',x:0,y:0,w:1,h:1,fitStage:true}})
      if(show){
@@ -263,6 +270,11 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
    }
    $('gamePanel').scrollIntoView?.({block:'nearest'})
  }
+ function soloLayout(){
+   const edge=session?.local?$('houseEdge').value:''
+   $('village').dataset.house=edge||'auto'
+ }
+ $('houseEdge').onchange=soloLayout
  $('autoStage').onclick=()=>{manual=null;listKey='';render()}
  for(const kind of modes)$('mode-'+kind).onclick=()=>select(kind)
  $('sleighButton').onclick=()=>select(modes.includes($('showKind').value)?$('showKind').value:'catch')

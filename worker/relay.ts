@@ -13,9 +13,9 @@ const liveFor=4*60*60*1000
 const windowMs=5500
 // The existing client capability integer reserves -1 for legacy phones.
 // Keep bit 0 for piano readiness and expose the edge protocol separately.
-const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16
+const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16,verticalClient=32
 function clientCapabilities(value:number){
-  return {catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
+  return {verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
     filmReady:value>=0&&(value&filmClient)?!!(value&filmBuffered):undefined}
 }
 
@@ -197,15 +197,27 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     const result=(row:{game:string}|null)=>respond(row?{ok:true,rev,game:JSON.parse(row.game)}:{ok:false})
     if(act==='visit'){
       if(!Number.isSafeInteger(id)||id<1||(side!==1&&side!==-1))return respond({ok:false})
-      return result(await db.prepare(`UPDATE rooms SET drift=json_remove(json_set(drift,
-          '$.game.visitAt',?1,'$.game.target',?2,'$.game.side',?3,'$.game.releaseAt',0),'$.game.recalled')
+      const portal=body.portal
+      if(portal!==undefined&&(!portal||!['top','bottom'].includes(portal.edge)||
+        !Number.isFinite(portal.x)||portal.x<0||portal.x>1))return respond({ok:false})
+      const seam=body.seam
+      if(seam!==undefined&&(!seam||!Number.isFinite(seam.width)||seam.width<.15||seam.width>.82||
+        !Number.isFinite(seam.y)||seam.y<0||seam.y>1||
+        (seam.phoneY!==undefined&&(!Number.isFinite(seam.phoneY)||seam.phoneY<.15||seam.phoneY>.8))||
+        !Number.isFinite(seam.gap)||seam.gap<0||seam.gap>.2))return respond({ok:false})
+      // Null in a merge patch clears the previous visit's measurements.
+      const route=JSON.stringify({portal:portal?{edge:portal.edge,x:portal.x}:null,
+        seam:seam?{width:seam.width,y:seam.y,gap:seam.gap,phoneY:seam.phoneY??null}:null})
+      return result(await db.prepare(`UPDATE rooms SET drift=json_patch(json_remove(json_set(drift,
+          '$.game.visitAt',?1,'$.game.target',?2,'$.game.side',?3,'$.game.releaseAt',0),'$.game.recalled'),
+          json_object('game',json(?9)))
         WHERE code=?4 AND owner=?5 AND rev=?6 AND expires>?7
         AND (json_extract(drift,'$.game.visitAt')=0 OR
           (json_extract(drift,'$.game.releaseAt')>0 AND json_extract(drift,'$.game.releaseAt')+4200<=?7))
         AND EXISTS(SELECT 1 FROM phones WHERE room=?4 AND id=?2 AND touched>?8
           AND COALESCE(json_extract(rooms.cues,'$."' || phones.id || '"[0].scene.role'),'house')='house')
         RETURNING json_extract(drift,'$.game') AS game`)
-        .bind(now+900,id,side,room,conductor,rev,now,now-windowMs).first<{game:string}>())
+        .bind(now+900,id,side,room,conductor,rev,now,now-windowMs,route).first<{game:string}>())
     }
     if(!Number.isSafeInteger(visitAt)||visitAt<=0)return respond({ok:false})
     if(act==='recall'){
@@ -241,7 +253,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const catching=body.catchReady===true?catchClient:0
+    const catching=body.catchReady===true?catchClient|(body.verticalReady===true?verticalClient:0):0
     const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){

@@ -141,13 +141,14 @@
       </label>
       <p id="notice" role="alert" hidden></p>
       <label class="choice"><input type="checkbox" id="soundChoice" checked> Play show audio · a sample plays on join</label>
+      <label id="buzzChoice" class="choice" hidden><input type="checkbox" id="buzz" checked> Vibrate when Santa arrives</label>
       <button id="join" type="button">Join the lights</button>
       <p id="mode"></p>
       <details id="guide" class="displayHelp"><summary>Hide the address bar</summary>
         <p id="steps"></p>
       </details>
       <a id="another" href="/join.html?display=1">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 25</small>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 27</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -172,10 +173,11 @@
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {playCatch} from './catch-play.js?v=25';
-    import {newerGame,idleGame} from './catch-plan.js?v=25';
+    import {playCatch} from './catch-play.js?v=27';
+    import {newerGame,idleGame} from './catch-plan.js?v=27';
     import {animateScene} from './scene.js?v=21';
     const $ = id => document.getElementById(id);
+    $('buzzChoice').hidden=typeof navigator.vibrate!=='function';
     const theme = document.querySelector('meta[name="theme-color"]');
     let room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
     const dark = '#030710';
@@ -502,6 +504,11 @@
         rewind();$('testBell').hidden=true;
         s.stopScene=playCatch({canvas:$('scene'),scene,id:s.id,start:s.start,now:clock,
           game:()=>s.game,button:scene.role==='house'?$('catchTap'):null,
+          arrive:visitAt=>{
+            if(active!==s||rev!==s.rev||document.hidden||s.offline||s.pulsedAt===visitAt)return;
+            s.pulsedAt=visitAt;
+            if($('buzz').checked)try{navigator.vibrate?.([45,35,65])}catch{}
+          },
           tap:async visitAt=>{
             if(active!==s||rev!==s.rev)return false;
             if($('soundChoice').checked)audioCtx?.resume().catch(()=>{});
@@ -639,7 +646,7 @@
     }
 
     function relay(act, s, options = {}, fields = {}) {
-      const body = {...fields, act, room, token:s.token, catchReady:true, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+      const body = {...fields, act, room, token:s.token, catchReady:true, verticalReady:true, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
       if (act === 'poll') body.seen = s.rev;
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},

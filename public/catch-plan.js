@@ -44,6 +44,70 @@ export function catchPlan(phones,pins,stage,bells){
  return cues
 }
 
+// A camera pin is a display centre. A live house detection is the window
+// strip at 70.4% of its height. Convert both into the same camera space.
+export function houseCentre(p,aspect,ratio){
+ const width=p.w/(9.68*.09)
+ const height=width*ratio/Math.max(.3,(aspect||500)/1000)
+ return {...p,y:p.y-height*.204,w:width,h:height}
+}
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x))
+
+// Keep each screen's own top and bottom edges. Mapping the camera x
+// through its stage crop preserves bezel gaps and unequal laptop sizes.
+export function stageGeometry(stage,pins,cues,ratio=16/9){
+ const measured=stage.length&&stage.every(id=>pins.has(id))
+ const screens=measured?stage.map((id,i)=>{
+   const pin=pins.get(id),tile=cues[id][0].scene
+   const near=pins.get(stage[i+1]??stage[i-1])
+   const w=pin.w||(near?Math.abs(pin.x-near.x)*.95:.6)
+   const h=pin.h||clamp(w*ratio*tile.h/(tile.w*tile.ratio),.12,.7)
+   return {x:pin.x,y:pin.y,w,h,start:tile.x,span:tile.w,top:tile.y,height:tile.h}
+ }):[{x:.5,y:.5,w:.6,h:.28,start:0,span:1}]
+ return {screens,ratio,measured:!!measured}
+}
+export function visitRoute(point,geometry,mode='auto'){
+ const {screens,ratio}=geometry
+ const p=point||{x:.5,y:.5}
+ const a=screens[0],b=screens.at(-1)
+ const left=Math.hypot((p.x-a.x+a.w/2)*ratio,p.y-a.y)
+ const right=Math.hypot((p.x-b.x-b.w/2)*ratio,p.y-b.y)
+ const side=mode==='left'?-1:mode==='right'?1:point&&left<right?-1:1
+ // Send a single frozen measurement per visit, in stage-height units.
+ // The two canvases can then clip the same sleigh at opposite edges.
+ function crossing(panel,edge){
+   if(!geometry.measured||!p.w||!p.h||!panel.h)return {}
+   const up=edge==='top',vertical=up||edge==='bottom'
+   const width=clamp(.8*Math.min(p.w*ratio,p.h)*panel.height/panel.h,.15,.82)
+   const gap=vertical?Math.abs(p.y-panel.y)-(panel.h+p.h)/2:
+     (Math.abs(p.x-panel.x)-(p.w+panel.w)/2)*ratio
+   const y=vertical?(up?panel.top:panel.top+panel.height):
+     panel.top+panel.height*clamp(.5+(p.y-p.h*.23-panel.y)/panel.h,.18,.78)
+   const worldY=panel.y+((y-panel.top)/panel.height-.5)*panel.h
+   const phoneY=clamp(.5+(worldY-p.y)/p.h,.15,.8)
+   return {seam:{width,y,gap:clamp(gap*panel.height/panel.h/width,0,.2),...(vertical?{}:{phoneY})}}
+ }
+ const horizontal={side,distance:side<0?left:right,...crossing(side<0?a:b,'side')}
+ if(mode==='left'||mode==='right')return horizontal
+ const forced=mode==='top'||mode==='bottom'
+ if(!point&&!forced)return horizontal
+ let best
+ for(const panel of screens){
+   const {x,y,w,h,start,span}=panel
+   const dx=Math.max(0,Math.abs(p.x-x)-w/2)*ratio
+   const dy=p.y-y
+   const edge=forced?mode:dy<0?'top':'bottom'
+   // In the middle band, keep the left/right route even when the
+   // camera is jittering. A phone outside a corner uses the dominant axis.
+   if(!forced&&(Math.abs(dy)<Math.max(.065,h*.44)||dx>Math.max(.035,Math.abs(dy)-h/2)))continue
+   const distance=Math.hypot(dx,dy+(edge==='top'?h/2:-h/2))
+   if(best&&best.distance<=distance)continue
+   const u=point?clamp(.5+(p.x-x)/w,.08,.92):.5
+   best={side,distance,portal:{edge,x:start+u*span},...crossing(panel,edge)}
+ }
+ return best||horizontal
+}
+
 // A pair of fresh camera frames confirms a window pattern. A delivered
 // house must leave the frame before it can call Santa again.
 export function houseTracker(){
@@ -51,7 +115,7 @@ export function houseTracker(){
  const used=new Map()
  return {
    mark(id,t){used.set(id,t)},
-   observe(found,t,edges,game){
+   observe(found,t,geometry,game,mode){
      // During the delivery the gift covers the lights. Only an absence
      // after the house reappears can count as lowering that phone.
      if(game?.target&&(!game.releaseAt||t<game.releaseAt+6100))used.set(game.target,t)
@@ -63,9 +127,7 @@ export function houseTracker(){
      for(const [id,p] of found){
        const q=last.get(id)
        if(used.has(id)||!q||t-q.time>1600||Math.hypot(p.x-q.x,p.y-q.y)>Math.max(.06,p.w))continue
-       const left=Math.hypot(p.x-edges[0].x,p.y-edges[0].y)
-       const right=Math.hypot(p.x-edges[1].x,p.y-edges[1].y)
-       visits.push({id,side:left<right?-1:1,distance:Math.min(left,right)})
+       visits.push({id,...visitRoute(p,geometry,mode)})
      }
      last=new Map([...found].map(([id,p])=>[id,{...p,time:t}]))
      return visits.sort((a,b)=>a.distance-b.distance||a.id-b.id)

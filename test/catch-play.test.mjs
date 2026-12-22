@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catchPlan,defaultStage,houseTracker,idleGame,isFlying,canDrop,newerGame,relativeGame} from '../public/catch-plan.js'
-import {flightX} from '../public/catch-art.js'
+import {catchPlan,defaultStage,houseTracker,idleGame,isFlying,canDrop,newerGame,relativeGame,stageGeometry,visitRoute,houseCentre} from '../public/catch-plan.js'
+import {flightX,stagePose} from '../public/catch-art.js'
 
 const device=(id,aspect=1800)=>({id,aspect,catchReady:true})
 const devices=[device(3),device(4,490),device(2),device(1),{id:5,aspect:2000}]
@@ -61,7 +61,7 @@ test('the sleigh leaves for either side, waits offstage and rejoins the running 
     const x=t=>flightX(wall,t,game)
     near(x(4000),flightX(wall,4000))
     assert.ok(side===1?x(5799)>1:x(5799)<0)
-    for(const t of [5800,13000,18649])assert.equal(x(t),null)
+    for(const t of [5800,13000,18579])assert.equal(x(t),null)
     assert.equal(flightX(wall,60000,{...game,releaseAt:0}),null)
     assert.ok(side===1?x(18650)>1:x(18650)<0)
     for(const t of [22000,30000,60000])near(x(t),flightX(wall,t))
@@ -81,7 +81,7 @@ test('late replies cannot undo a release or replace a newer visit',()=>{
   assert.equal(canDrop(dropped,17000),false)
   assert.equal(isFlying(dropped,20699),false);assert.equal(isFlying(dropped,20700),true)
 })
-const edges=[{x:.2,y:.5},{x:.8,y:.5}]
+const edges=stageGeometry([],new Map(),{})
 const phone=(x=.9)=>new Map([[4,{x,y:.5,w:.07}]])
 test('a house needs two fresh nearby frames, then must disappear to re-arm',()=>{
   const tracker=houseTracker()
@@ -114,11 +114,114 @@ test('a six-second gift overlay does not re-arm a stationary house',()=>{
 test('visible houses are ordered from the nearest stage edge, with stable tie breaking',()=>{
   const t=houseTracker()
   const homes=new Map([[3,{x:.54,y:.51,w:.08}],[4,{x:.82,y:.51,w:.08}],[2,{x:.82,y:.51,w:.08}]])
-  const sides=[{x:.2,y:.5},{x:.8,y:.5}]
+  const sides=edges
   assert.deepEqual(t.observe(homes,100,sides),[])
   assert.deepEqual(t.observe(homes,280,sides).map(p=>p.id),[2,4,3])
   t.mark(2,300)
   assert.deepEqual(t.observe(homes,440,sides).map(p=>p.id),[4,3])
   homes.delete(4)
   assert.deepEqual(t.observe(homes,620,sides).map(p=>p.id),[3])
+})
+
+import {housePose,arrivalPulse} from '../public/catch-play.js'
+test('house windows correct to the screen centre for portrait and landscape, then follow the mapped laptop',()=>{
+ const pins=new Map([[1,{x:.25,y:.63,w:.39,h:.33}],[2,{x:.68,y:.55,w:.37,h:.35}]])
+ const cues=catchPlan(devices,pins,[1,2],true)
+ const g=stageGeometry([1,2],pins,cues)
+ for(const aspect of [470,1700]){
+   const width=.1
+   const point=houseCentre({x:.68,y:.29+width*g.ratio*.204/(aspect/1000),w:.8712*width},aspect,g.ratio)
+   near(point.y,.29)
+   const top=visitRoute(point,g).portal
+   assert.equal(top.edge,'top')
+   const scene=cues[2][0].scene
+   near(top.x,scene.x+scene.w/2)
+ }
+ const bottom=visitRoute({x:.29,y:.88},g).portal
+ assert.equal(bottom.edge,'bottom')
+ assert.ok(bottom.x<cues[1][0].scene.w)
+ for(const [x,side] of [[.01,-1],[.97,1]]){
+   const visit=visitRoute({x,y:.6},g)
+   assert.equal(visit.side,side)
+   assert.equal(visit.portal,undefined)
+ }
+ assert.equal(visitRoute(null,edges,'top').portal.x,.5)
+ assert.equal(visitRoute({x:.40,y:.08},g,'right').portal,undefined)
+})
+test('vertical routes have opposite edges on the destination, wait for one tap and reverse on return',()=>{
+ const wall=scenes()[0]
+ for(const edge of ['top','bottom']){
+   const g={...idleGame(),side:1,visitAt:3100,releaseAt:9500,portal:{edge,x:.67}}
+   const stage=t=>stagePose(wall,t,g)
+   near(stage(3100).x,stagePose(wall,3100).x)
+   for(const t of [4899,10150]){
+     near(stage(t).x/(1000*wall.ratio),.67)
+     assert.ok(edge==='top'?stage(t).y<0:stage(t).y>1000)
+     assert.equal(flightX(wall,t,g),null)
+   }
+   assert.equal(stage(6000),null)
+   for(const [w,h] of [[390,844],[844,390]]){
+     const house=t=>housePose(w,h,t,g)
+     for(const t of [4410,10500])assert.ok(edge==='top'?house(t).y>h:house(t).y<0)
+     near(house(6200).x,w/2)
+     assert.equal(house(10746),null)
+   }
+   near(stage(13500).x,stagePose(wall,13500).x)
+   near(stage(13500).y,stagePose(wall,13500).y)
+ }
+})
+
+test('the laptop and phone clip a single sleigh in both directions on all four edges',()=>{
+ const wall=scenes()[0]
+ const W=wall.ratio*1000
+ for(const edge of ['top','bottom','left','right'])for(const gap of [0,.2]){
+   const side=edge==='left'?-1:1
+   const vertical=edge==='top'||edge==='bottom'
+   const sign=vertical?(edge==='top'?-1:1):side
+   const g={...idleGame(),side,visitAt:2000,releaseAt:9000,seam:{width:.42,gap,y:vertical?(sign<0?0:1):.34}}
+   if(vertical)g.portal={edge,x:.55}
+   for(const back of [false,true])for(const dt of [-60,0,60]){
+     const ms=(back?g.releaseAt+920:g.visitAt+1460)+dt
+     const laptop=stagePose(wall,ms,g)
+     for(const [w,h] of [[360,775],[775,360]]){
+       const phone=housePose(w,h,ms,g)
+       const lap=(vertical?laptop.y:laptop.x)-(sign<0?0:vertical?1000:W)
+       const mobile=(vertical?phone.y:phone.x)-(sign>0?0:vertical?h:w)
+       near(lap/laptop.w,mobile/phone.width+sign*gap)
+       near(laptop.heading,phone.dir)
+       near(laptop.tilt,phone.tilt)
+       near(laptop.w,420)
+       near(phone.width,288)
+     }
+   }
+ }
+})
+
+test('only the receiving house pulses, once at entry, with no stale or recalled buzz',()=>{
+ const game={visitAt:3000,target:4,seam:{gap:.2}}
+ let pulses=0,last=0
+ for(let ms=3000;ms<6000;ms+=10){
+   assert.equal(arrivalPulse(game,5,ms,0),false)
+   if(arrivalPulse(game,4,ms,last)){near(ms,4560);last=game.visitAt;pulses++}
+ }
+ assert.equal(pulses,1)
+ assert.equal(arrivalPulse(game,4,5130,0),false)
+ assert.equal(arrivalPulse({...game,releaseAt:5100,recalled:true},4,4600,0),false)
+ assert.equal(arrivalPulse({...game,visitAt:7000},4,8560,last),true)
+})
+
+test('an offset side phone receives the sleigh at the laptop crossing height',()=>{
+ const wall=new Map([[1,{x:.4,y:.6,w:.55,h:.5}]])
+ const cues=catchPlan(devices,wall,[1],true)
+ const geom=stageGeometry([1],wall,cues)
+ for(const y of [.47,.67]){
+   const p={x:.8,y,w:.18,h:.52}
+   const route=visitRoute(p,geom)
+   assert.equal(route.side,1)
+   assert.equal(route.portal,undefined)
+   const g={...route,visitAt:1000}
+   const lap=stagePose(cues[1][0].scene,2460,g)
+   const house=housePose(360,740,2460+route.seam.gap*500,g)
+   near(.35+.5*lap.y/1000,y+p.h*(house.y/740-.5))
+ }
 })

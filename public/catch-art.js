@@ -62,53 +62,52 @@ function flakes(c,t,left,span){
 // Both the chime routing and the canvas use this exact curve. The position
 // and tangent match the free-running orbit at departure and at re-entry.
 // No clock is reset when an updated game snapshot arrives.
-function pose(scene,ms,game){
-  const W=scene.ratio*1000, w=min(850,.75*W)
-  const t=max(0,ms)*.001,phase=t*tau/16
-  const radius=(W-w*1.06)*.5,peak=radius*tau/16
-  const orbit=W*.5-radius*cos(phase)
-  let x=orbit,v=peak*sin(phase),arc=0
-  const visit=game?.visitAt,returnAt=game?.releaseAt
-  if(visit>0&&ms>=visit){
-    const edge=game.side===-1?-w*.54:W+w*.54
-    // Blend into a one-way exit with nonzero speed at the edge. On the
-    // way back, reverse the blend and join the circulating flight.
-    if(returnAt>0&&ms>=returnAt+650){
-      if(ms<returnAt+4000){
-        const u=(returnAt+4000-ms)/3350
-        const weight=u*u*(2-u)
-        x+=(edge-orbit)*weight
-        v=v*(1-weight)-(edge-orbit)*u*(4-3*u)/3.35
-        arc=weight*32-74*sin(u*Math.PI)**2
-      }
-    }else if(ms<visit+1800){
-      const u=(ms-visit)/1800
-      const weight=u*u*(2-u)
-      x+=(edge-orbit)*weight
-      v=v*(1-weight)+(edge-orbit)*u*(4-3*u)/1.8
-      arc=weight*32+78*sin(u*Math.PI)**2
-    }else return null
-  }
-  // Turn through the bank with a brief sparkle. The heading follows the
-  // tangent even when a judge calls from the opposite side of the room.
-  const heading=ms<450?1:Math.tanh(v/peak*19)
-  const y=390+68*sin(phase*3+.26)+21*sin(phase*5.5)+arc
-  return {x,y,w,heading}
+// Distance is measured in sleigh widths past the laptop bezel. While
+// straddling it, both devices use identical speed, heading and bank.
+export function crossing(ms,g){
+  const back=!!g.releaseAt&&ms>=g.releaseAt-400
+  const time=back?g.releaseAt+920-ms:ms-g.visitAt-1460
+  const vertical=!!g.portal,sign=vertical?(g.portal.edge==='top'?-1:1):g.side
+  return {back,time,sign,vertical,dist:time/500,heading:g.side*(back?-1:1),
+    tilt:vertical?sign*g.side*.68:0}
+}
+
+export function stagePose(scene,ms,game){
+  const W=scene.ratio*1000,w=min(850,.75*W)
+  const phase=max(0,ms)*.001*tau/16
+  const orbit=W*.5-(W-w*1.06)*.5*cos(phase)
+  const baseY=390+68*sin(phase*3+.26)+21*sin(phase*5.5)
+  const face=ms<450?1:Math.tanh(sin(phase)*19)
+  if(!game?.visitAt||ms<game.visitAt||(game.releaseAt&&ms>=game.releaseAt+4000))
+    return {x:orbit,y:baseY,w,heading:face}
+  const {back,time,sign,vertical,dist,heading,tilt}=crossing(ms,game)
+  if(time>=340)return null
+  const width=min(w,(game.seam?.width??.46)*1000)
+  const edgeY=game.seam?.y??(vertical?(sign<0?0:1):.34)
+  // Ease into a straight section before the nose reaches the edge.
+  // Bound its extension so a long approach never crosses the far edge.
+  const lead=dist<-.6?-.6-.28*Math.tanh((-dist-.6)/.28):dist
+  const x=vertical?game.portal.x*W:(sign>0?W:0)+sign*width*lead
+  const y=edgeY*1000+(vertical?sign*width*lead:0)
+  const mix=smooth(back?-3080:-1460,-300,time)
+  const bank=smooth(back?-3080:-1460,back?-1900:-850,time)
+  return {x:orbit+(x-orbit)*mix,y:baseY+(y-baseY)*mix,w:w+(width-w)*mix,
+    heading:face+(heading-face)*bank,tilt:tilt*mix}
 }
 
 export function flightX(scene,ms,game){
-  const p=pose(scene,ms,game)
-  return p?p.x/(scene.ratio*1000):null
+  const p=stagePose(scene,ms,game)
+  return p&&p.y>=0&&p.y<=1000?p.x/(scene.ratio*1000):null
 }
 
 // Width and center are in caller coordinates. Leave the transform, alpha
 // and clipping untouched so a house can independently animate the landing.
-export function drawSanta(c,x,y,width,dir,ms){
+export function drawSanta(c,x,y,width,dir,ms,tilt=0){
   if(!(width>0))return
   const t=max(0,ms)*.001
   c.save()
   c.translate(x,y)
-  c.rotate(.049*cos(t*1.16)*dir)
+  c.rotate(tilt+.049*cos(t*1.16)*dir)
   if(Math.abs(dir)<.98){
     const light=1-Math.abs(dir)
     glow(c,0,0,width*.52,'#ffbd6a90')
@@ -142,7 +141,9 @@ function guide(c,age,W,game){
   c.save()
   for(let i=0;i<count;i++){
     const u=(age*.35+i/count)%1
-    const x=side===1?W*u:W*(1-u),y=385+72*sin(x*.0042)
+    const vertical=game.portal,up=vertical?.edge==='top'
+    const x=vertical?vertical.x*W+42*sin(u*tau):side===1?W*u:W*(1-u)
+    const y=vertical?500+(up?-1:1)*500*u:385+72*sin(x*.0042)
     const a=smooth(0,.44,age)*smooth(.99,.84,u)
     c.globalAlpha=a
     glow(c,x,y,68,'#ffc440a1')
@@ -151,7 +152,9 @@ function guide(c,age,W,game){
       const z=j/35,px=x-side*400*z
       c.globalAlpha=a*(1-z)
       c.fillStyle=j%2?'#ffd257':'#fff4c6'
-      sparkle(c,px,385+72*sin(px*.0042)+sin(j*2.31+age*5)*z*39,8-4*z)
+      const scatter=sin(j*2.31+age*5)*z*39
+      if(vertical)sparkle(c,vertical.x*W+42*sin((u-z*.48)*tau)+scatter,y+(up?1:-1)*240*z,8-4*z)
+      else sparkle(c,px,385+72*sin(px*.0042)+scatter,8-4*z)
     }
   }
   c.restore()
@@ -170,8 +173,8 @@ export function drawStage(ctx,width,height,scene,ms,game){
   sky(ctx,width,height,W,zoom,dx,dy)
   ctx.setTransform(zoom,0,0,zoom,dx,dy)
   flakes(ctx,max(0,ms)*.001,-dx/zoom,width/zoom)
-  const p=pose(scene,ms,game)
-  if(p)drawSanta(ctx,p.x,p.y,p.w,p.heading,ms)
+  const p=stagePose(scene,ms,game)
+  if(p)drawSanta(ctx,p.x,p.y,p.w,p.heading,ms,p.tilt)
   else guide(ctx,(ms-game.visitAt-1800)*.001,W,game)
   ctx.restore()
 }
