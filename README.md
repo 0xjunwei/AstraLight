@@ -36,7 +36,7 @@ With **Bells follow Santa** enabled, the screen under Santa’s body plays *Jing
 2. Choose **Silent preview**. The dark spaces represent the gaps. The gold outline shows which screen has the bells. If the spacing looks wrong, choose **Custom** to set a uniform gap as a percentage of the phones’ short edges, or **Touching** to close it.
 3. Choose **Play on phones**. For a static tabletop demo, enable **Tabletop lock**. A muted participant’s part stays silent. Timing may vary slightly with mobile latency and device audio output.
 
-[The flight planner](public/flight.js) samples the same path the phones draw, assigning a maximum of one speaker per 10 ms interval. Crop changes update those intervals without restarting the song.
+[The flight planner](public/flight.js) samples the same path the phones draw, assigning a maximum of one speaker per 10 ms interval. Crop changes update those intervals without restarting the song. [Audio handoffs](public/handoff.js) use the phone’s audio clock and compensate for reported output latency. Each pass fades in and out over up to 32 ms inside its own interval. Screen gaps remain silent. Browsers with hardware-only volume and no Web Audio fall back to muting between passes.
 
 Snowfall, Northern lights, Lanterns and Fireworks each remember their speed and density settings while the desk is open. Use the sliders before a preview or performance. Bell wave follows the original music tempo. Draw a path on the room view or trace a bold line from paper to send a wave through the crowd.
 

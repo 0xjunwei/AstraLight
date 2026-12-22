@@ -132,7 +132,7 @@
     import {speaker} from './phone-audio.js?v=16';
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
-    import {onstage} from './flight.js?v=14';
+    import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
     import {animateScene} from './scene.js?v=15';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
@@ -222,7 +222,7 @@
     }
     function stopAudio(s) {
       silenceKeys();
-      s.quiet?.();s.quiet=null;s.route=null;
+      s.quiet?.();s.quiet=null;s.route=null;s.audioFlight=false;
     }
     function stopShow(s) {
       s.inbox.stop();clearTimeout(s.fade);
@@ -237,28 +237,41 @@
       if(!bell || s.quiet || !soundReady() || document.hidden || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start, length=first.place?1350:16000;
       if(elapsed()>=length)return;
-      let cancelled=false,timer,end,quietSynth,gate,handoff;
+      let cancelled=false,timer,end,quietSynth,handoff;
       const travelling=first.scene?.kind==='santa';
-      // Run the local track on the shared clock. Only open the speaker
-      // during our assigned intervals, even if the canvas drops frames.
+      if(travelling && audioCtx?.state==='running'){
+        try{
+          rewind();
+          const flight=flightAudio(audioCtx,elapsed,first.scene.pass);
+          s.route=()=>flight.route(first.scene.pass);
+          s.quiet=()=>{flight.stop();if(canUsePlayer)player.muted=false};
+          s.audioFlight=true;
+          return;
+        }catch{ /* Native player fallback below. */ }
+      }
+      // Media-only fallback. Some mobile browsers lock the volume property
+      // to hardware control, so also mute explicitly throughout each gap.
+      let key,points=[],adjustable=true;
+      const priorVolume=player.volume;
       function route(){
         clearTimeout(handoff);
-        if(!travelling||cancelled||active!==s)return;
-        const ms=elapsed(),pass=first.scene.pass||[];
-        const audible=!document.hidden&&!s.offline&&onstage(pass,ms);
-        if(gate){
-          const gain=gate.gain,now=audioCtx.currentTime;
-          gain.cancelScheduledValues(now);
-          gain.setValueAtTime(gain.value,now);
-          gain.linearRampToValueAtTime(audible?1:0,now+.009);
-        }else if(canUsePlayer)player.muted=!audible;
-        const next=pass.find(t=>t>ms);
-        if(next!==undefined)handoff=setTimeout(route,Math.max(1,next-ms));
+        if(!travelling||cancelled||active!==s||!canUsePlayer)return;
+        const ms=elapsed(),pass=first.scene.pass||[],nextKey=pass.join(',');
+        if(key!==nextKey){points=envelope(pass);key=nextKey}
+        const level=document.hidden||s.offline?0:levelAt(points,ms);
+        if(adjustable)try{
+          player.volume=priorVolume*level;
+          if(Math.abs(player.volume-priorVolume*level)>.01)adjustable=false;
+        }catch{adjustable=false}
+        player.muted=level<=0;
+        const next=points.find(([at])=>at>ms);
+        if(next)handoff=setTimeout(route,Math.max(1,next[0]-ms));
       }
       if(travelling)s.route=route;
       const quiet=()=>{
         cancelled=true;clearTimeout(timer);clearTimeout(end);clearTimeout(handoff);
-        quietSynth?.();gate?.disconnect();rewind();
+        quietSynth?.();rewind();
+        if(travelling && adjustable)try{player.volume=priorVolume}catch{}
         if(canUsePlayer)player.muted=false;
       };
       s.quiet=quiet;
@@ -267,10 +280,10 @@
         if(audioCtx?.state==='running'){
           try{
             if(travelling){
-              gate=audioCtx.createGain();gate.gain.value=0;gate.connect(speaker(audioCtx));route();
-            }
-            quietSynth=scheduleBells(audioCtx,audioCtx.currentTime-elapsed()/1000,
-              travelling?0:bell.part,travelling?1:bell.parts,gate||speaker(audioCtx));
+              clearTimeout(handoff);
+              const flight=flightAudio(audioCtx,elapsed,first.scene.pass);
+              quietSynth=flight.stop;s.route=()=>flight.route(first.scene.pass);s.audioFlight=true;
+            }else quietSynth=scheduleBells(audioCtx,audioCtx.currentTime-elapsed()/1000,bell.part,bell.parts,speaker(audioCtx));
             if(first.place)end=setTimeout(()=>quietSynth?.(),Math.max(0,length-elapsed()));
             return;
           }catch{}
@@ -308,9 +321,14 @@
       try{
         const Audio=window.AudioContext || window.webkitAudioContext;
         if(Audio && (!audioCtx || audioCtx.state==='closed')){
-          audioCtx=new Audio();
-          audioCtx.onstatechange=()=>{if(active===s){updateSound();scheduleAudio(s)}};
+          audioCtx=new Audio({latencyHint:'interactive'});
+          audioCtx.onstatechange=()=>{
+            if(active!==s)return;
+            if(s.audioFlight && audioCtx.state!=='running')stopAudio(s);
+            updateSound();scheduleAudio(s);
+          };
         }
+        if(audioCtx)prepareCarol(audioCtx,player.src);
         audioCtx?.resume().then(()=>{if(active===s)updateSound()}).catch(()=>{});
       }catch{}
       const flight=s.cue?.steps?.[0]?.scene?.kind==='santa' && Date.now()+s.offset<s.start+16000;
