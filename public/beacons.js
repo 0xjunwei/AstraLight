@@ -96,6 +96,9 @@ export function detectBeacons(data,w,h,screens,measurement){
        if(Math.cos(angle)<.78)continue
        const vx=Math.cos(angle)*aw*size*sign,vy=Math.sin(angle)*aw*size*sign
        const points=[p,q]
+       // Keep the same corner order even when a different diagonal wins.
+       const corners=sign===1?[p,null,q,null]:[null,p,null,q]
+       let corner=sign===1?1:0
        let cost=.32*Math.abs(Math.sin(angle))+.16*(Math.abs(p.d-d)+Math.abs(q.d-d))/d
        for(const [x,y] of [[p.x+vx,p.y+vy],[q.x-vx,q.y-vy]]){
          let nearest=null,best=.148*size+1
@@ -104,14 +107,16 @@ export function detectBeacons(data,w,h,screens,measurement){
            const dist=Math.hypot(r.x-x,r.y-y)
            if(dist<best){nearest=r;best=dist}
          }
-         if(nearest){points.push(nearest);cost+=best/size}
+         if(nearest){points.push(nearest);cost+=best/size;corners[corner]=nearest}
+         corner+=2
        }
        if(points.length<3)continue
-       const x=(p.x+q.x)/2,y=(p.y+q.y)/2
+       const x=points.length===4?points.reduce((sum,r)=>sum+r.x,0)/4:(p.x+q.x)/2
+       const y=points.length===4?points.reduce((sum,r)=>sum+r.y,0)/4:(p.y+q.y)/2
        const ww=(aw+2*edge)*size,hh=(ah+2*edge)*size
        cost+=points.length===3?.65:0
        cost+=points.reduce((n,z)=>n+12-z.dark,0)*.005
-       options.push({id,points,cost,x,y,ww,hh})
+       options.push({id,points,corners,cost,x,y,ww,hh})
      }
    }
    options.sort((a,b)=>a.cost-b.cost)
@@ -127,7 +132,8 @@ export function detectBeacons(data,w,h,screens,measurement){
    if([...found.values()].some(p=>Math.abs(p.x*w-m.x)<.43*Math.min(p.w*w,m.ww) &&
      Math.abs(p.y*h-m.y)<.43*Math.min(p.h*h,m.hh)))continue
    for(const p of m.points)used.add(p)
-   found.set(m.id,{x:m.x/w,y:m.y/h,w:m.ww/w,h:m.hh/h,confirmed:m.points.length})
+   found.set(m.id,{x:m.x/w,y:m.y/h,w:m.ww/w,h:m.hh/h,confirmed:m.points.length,
+     corners:m.corners.map(p=>p&&[p.x/w,p.y/h])})
  }
  return found
 }

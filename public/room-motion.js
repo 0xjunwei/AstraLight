@@ -1,5 +1,5 @@
-import {roomReference} from './stability.js?v=12'
-import {detectBeacons} from './beacons.js?v=12'
+import {stableMap} from './stability.js?v=13'
+import {detectBeacons} from './beacons.js?v=13'
 import {arrange} from './conduct.js?v=9'
 
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
@@ -9,13 +9,15 @@ const signature=group=>group.map(p=>p.id+'@'+p.aspect).join(',')
 // Initial camera centres register the shared picture. Do not recalculate
 // its origin, width or row breaks when a participant simply moves.
 export function roomMotion(initial,tiles,pins,layout,kind,send){
- const cameraShift=roomReference()
+
  const held=new Set(),tracks=new Map(),anchors=new Map(),members=new Map()
  for(const p of initial){
    anchors.set(p.id,{...pins.get(p.id)})
    members.set(p.id,{tag:p.tag,dot:p.dot,legacy:p.legacy})
    tracks.set(p.id,{...pins.get(p.id),miss:0})
  }
+ const relative=stableMap(anchors)
+ const ratios=new Map(initial.map(p=>[p.id,p.aspect]))
  let offsets={},key=signature(initial),dirty=false,busy=false,last=-1000,issue=false,scale
  function calibrate(){
    const axis=(name,extent)=>{
@@ -32,8 +34,15 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
    scale=[axis('x','w'),axis('y','h')]
  }
  calibrate()
- function sample(data,w,h,time,clients,measurement){
+ function sample(data,w,h,time,clients,measurement,locked=false){
    const group=clients.filter(p=>members.has(p.id)).map(p=>({...p,...members.get(p.id)}))
+   // Browser controls expanding by a few pixels must not restart the
+   // scene on every screen. Reflow for rotation or a real size change.
+   for(const p of group){
+     const prior=ratios.get(p.id)
+     if(prior&&Math.abs(p.aspect-prior)<prior*.05)p.aspect=prior
+     else ratios.set(p.id,p.aspect)
+   }
    const nextKey=signature(group)
    if(group.length && key!==nextKey){
      key=nextKey
@@ -41,7 +50,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
      calibrate();dirty=true
    }
    const updates=detectBeacons(data,w,h,group,measurement)
-   const [camX,camY]=cameraShift(data,w,h,anchors)
+   if(locked&&Object.keys(offsets).length){offsets={};dirty=true}
    const visible=new Set(group.map(p=>p.id))
    for(const id of held)if(!visible.has(id))held.delete(id)
    for(const b of tiles){
@@ -62,17 +71,24 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
      const gain=dist<1.4?.27:dist<5?.66:1
      const point={...m,x:p.x+(m.x-p.x)*gain,y:p.y+(m.y-p.y)*gain}
      held.delete(id);tracks.set(id,{...point,miss:0});pins.set(id,point)
-     const ref=anchors.get(id)
-     // Track the physical box in camera coordinates, then move only this
-     // display's crop by its displacement relative to the background.
-     const deltaX=point.x-ref.x-camX,deltaY=point.y-ref.y-camY
-     const move=[round(Math.abs(deltaX)<.003?0:deltaX*scale[0]),round(Math.abs(deltaY)<.004?0:deltaY*scale[1])]
+   }
+   // Pins always follow the preview, even with Tabletop lock enabled.
+   // Use raw positions together, before any per-phone smoothing can make
+   // the same camera movement appear to have different timing on each pin.
+   const relativeMoves=locked&&anchors.size>1?null:relative(updates,w,h,data)
+   if(!locked)for(const b of tiles){
+     const id=b.id,delta=relativeMoves.get(id)
+     if(!delta)continue
+     const move=[round(delta[0]*scale[0]),round(delta[1]*scale[1])]
      const prev=offsets[id]||[0,0]
-     if(Math.abs(move[0]-prev[0])>.013*b.w||Math.abs(move[1]-prev[1])>.013*b.h){
-       offsets[id]=move;dirty=true
+     const home=move[0]===0&&move[1]===0
+     if((home&&(prev[0]||prev[1]))||Math.abs(move[0]-prev[0])>.011*b.w||Math.abs(move[1]-prev[1])>.011*b.h){
+       if(home)delete offsets[id]
+       else offsets[id]=move
+       dirty=true
      }
    }
-   if(group.length && !busy && dirty && time-last>95){
+   if(group.length && !busy && dirty && time-last>65){
      // Send the crop and motion together to avoid a layout packet
      // overwriting a newer movement packet while a phone rotates.
      const views={}

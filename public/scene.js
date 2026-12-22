@@ -1,4 +1,5 @@
-import {drawBeacons} from './beacons.js?v=12'
+import {displayMotion} from './display-motion.js?v=13'
+import {drawBeacons} from './beacons.js?v=13'
 import {night} from './night.js?v=10'
 import {drawWinter} from './winter.js?v=6'
 const sleigh=typeof Image==='function'?new Image():null
@@ -64,7 +65,25 @@ function fly(ctx,t,W,sky){
 }
 // A borderless repeating blue sky gives the camera a trackable surface,
 // even as the display pans past the edges of the starting layout.
-function blizzard(ctx,sec,view,flakes,width,height){
+function snowTextures(){
+ const texture=(size,draw)=>{
+   const c=document.createElement('canvas')
+   c.width=c.height=size
+   draw(c.getContext('2d'))
+   return c
+ }
+ const glows=['#0baedf','#3875ec'].map(colour=>texture(256,c=>{
+   const g=c.createRadialGradient(128,128,0,128,128,128)
+   g.addColorStop(0,colour+'da');g.addColorStop(.56,colour+'50');g.addColorStop(1,colour+'00')
+   c.fillStyle=g;c.fillRect(0,0,256,256)
+ }))
+ const flake=texture(192,c=>{
+   c.shadowBlur=8;c.shadowColor='#98eaff'
+   crystal(c,96,96,82,0)
+ })
+ return {glows,flake}
+}
+function blizzard(ctx,sec,view,flakes,width,height,textures){
  const W=view.ratio*1000, left=view.x*W,top=view.y*1000
  const sw=W*view.w,sh=1000*view.h
  ctx.save()
@@ -79,10 +98,7 @@ function blizzard(ctx,sec,view,flakes,width,height){
    const x=i*480+90*Math.sin(sec*.56+i)
    for(let j=Math.floor((top-500)/600);j*600<top+sh+500;j++){
      const y=j*600+110*Math.sin(sec*.52+i*.94+j*1.2)
-     const g=ctx.createRadialGradient(x,y,0,x,y,440)
-     const colour=(i+j)%2?'#3875ec':'#0baedf'
-     g.addColorStop(0,colour+'da');g.addColorStop(.56,colour+'50');g.addColorStop(1,colour+'00')
-     ctx.fillStyle=g;ctx.fillRect(x-441,y-441,882,882)
+     ctx.drawImage(textures.glows[(i+j)&1],x-440,y-440,880,880)
    }
  }
  const front=sec*235
@@ -98,9 +114,9 @@ function blizzard(ctx,sec,view,flakes,width,height){
    const r=f.r*(1+.22*shine+.3*pulse)
    for(let xx=a;xx<=left+sw+40;xx+=cycleX)for(let yy=b;yy<=top+sh+40;yy+=cycleY){
      if(f.crystal){
-       ctx.shadowBlur=Math.min(12,9*width/sw);ctx.shadowColor='#98eaff'
-       crystal(ctx,xx,yy,r*(4.8+2.6*f.phase/TAU),f.phase+sec*(.27+f.z*.4))
-       ctx.shadowBlur=0
+       const radius=r*(4.8+2.6*f.phase/TAU)*96/82
+       ctx.save();ctx.translate(xx,yy);ctx.rotate(f.phase+sec*(.27+f.z*.4))
+       ctx.drawImage(textures.flake,-radius,-radius,2*radius,2*radius);ctx.restore()
      }else{
        ctx.fillStyle=sec>14.9&&f.z>.65?'#ffdc83':'#f1fcff'
        if(f.z>.70) spark(ctx,xx,yy,r*1.8)
@@ -149,17 +165,18 @@ export function animateScene(canvas,view,elapsed,preview=false) {
  const original=view
  const snow=view.kind==='snow', W=view.ratio*1000
  const flakes=snowField(snow?Math.max(500,W):W,snow)
- let dx=0,dy=0,goalX=0,goalY=0
- let frame,stopped=false,currentSize='',sprite=null,last=-10000
+ const motion=displayMotion(),textures=snow?snowTextures():null
+ let frame,stopped=false,currentSize='',sprite=null,last=-Infinity
  function resize(){
    const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight
    const size=w+'x'+h
    if(currentSize===size)return
    currentSize=size
    const ratio=preview?view.ratio:w/h
-   const height=Math.max(1,Math.round(Math.min(1600,1920/ratio,h*Math.min(2,window.devicePixelRatio||1))))
-   base.width=canvas.width=Math.max(1,Math.round(height*ratio));base.height=canvas.height=height
+   const height=Math.max(1,Math.round(Math.min(1600,1920/ratio,Math.sqrt(1120000/ratio),h*Math.min(2,window.devicePixelRatio||1))))
+   canvas.width=Math.max(1,Math.round(height*ratio));canvas.height=height
    if(snow || locating)return
+   base.width=canvas.width;base.height=height
    // Use one pixel scale in both directions. Browser chrome, rotation
    // and stale viewport reports may change the available height.
    const visibleH=original.ratio*original.w*height/base.width
@@ -183,17 +200,16 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    stopped=true;cancelAnimationFrame(frame);canvas.hidden=true
    base.width=base.height=1
  }
- function draw(){
+ function draw(stamp=performance.now()){
    if(stopped)return
-   const ms=elapsed()
-   if(!original.explore&&ms>=16000){stop();return}
    frame=requestAnimationFrame(draw)
-   if((ms<0 && !live) || ms-last<29)return
-   const dt=ms-last
-   last=ms
-   canvas.hidden=false;resize()
-   const alpha=1-Math.exp(-dt/95)
-   dx+=(goalX-dx)*alpha;dy+=(goalY-dy)*alpha
+   if(stamp-last<10)return
+   const {ms,dx,dy}=motion.tick(stamp,elapsed())
+   if(!original.explore&&ms>=16000){stop();return}
+   if(ms<0&&!live)return
+   last=stamp
+   if(canvas.hidden)canvas.hidden=false
+   resize()
    const windowView={...view,x:view.x+dx,y:view.y+dy}
    const w=canvas.width,h=canvas.height
    const mark=()=>drawBeacons(ctx,w,h,tag,original.dot)
@@ -203,12 +219,12 @@ export function animateScene(canvas,view,elapsed,preview=false) {
      mark();return
    }
    if(snow){
-     blizzard(ctx,ms/1000,windowView,flakes,w,h)
+     blizzard(ctx,ms/1000,windowView,flakes,w,h,textures)
      mark();return
    }
    if(special){
      ctx.setTransform(w/(W*view.w),0,0,h/(1000*view.h),-windowView.x*w/view.w,-windowView.y*h/view.h)
-     night(ctx,windowView,ms/1000,W)
+     night(ctx,windowView,(original.explore&&view.kind==='fireworks'?ms%16000:ms)/1000,W)
      mark();return
    }
    if(!sprite && sleigh?.complete && sleigh.naturalWidth){
@@ -227,8 +243,6 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    mark()
  }
  frame=requestAnimationFrame(draw)
- stop.move=(x,y)=>{
-   if(Number.isFinite(x)&&Number.isFinite(y)){goalX=x;goalY=y}
- }
+ stop.move=motion.move
  return stop
 }

@@ -1,10 +1,10 @@
 import {createKeyboard} from './keyboard.js?v=12'
 import {initLens} from './lens-host.js?v=11'
-import {detectBeacons,markerSize} from './beacons.js?v=12'
-import {roomMotion} from './room-motion.js?v=12'
-import {snowMotion} from './snow-motion.js'
+import {detectBeacons,markerSize} from './beacons.js?v=13'
+import {roomMotion} from './room-motion.js?v=13'
+import {snowMotion} from './snow-motion.js?v=13'
 import {arrange,lightColour,scoreShow} from './conduct.js?v=9'
-import {animateScene} from './scene.js?v=12'
+import {animateScene} from './scene.js?v=13'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
@@ -187,21 +187,25 @@ function watchMotion(){
    return
  }
  session.frame=frameTime();session.last=time
- const {updates,issue,count}=motion.sample(pixels,capture.width,capture.height,time,clients,remote?.measurement)
+ const {updates,issue,count}=motion.sample(pixels,capture.width,capture.height,time,clients,remote?.measurement,$('tableLock').checked)
  session.seen=updates.size
  if(!historyFrames.length || time-historyFrames.at(-1).time>205)historyFrames.push({time,updates})
  while(historyFrames.length && time-historyFrames[0].time>4000)historyFrames.shift()
  const waiting=[...motion.held].filter(id=>clients.some(p=>p.id===id))
- scanStatus=updates.size+' / '+(count??clients.length)+' in view'+(issue?' · waiting for relay':waiting.length?' · holding '+waiting.slice(0,5).map(num).join(', '):' · following phones')
+ scanStatus=updates.size+' / '+(count??clients.length)+' in view'+(issue?' · waiting for relay':waiting.length?' · holding '+waiting.slice(0,5).map(num).join(', '):$('tableLock').checked?' · layout locked':' · following phones')
  $('trackingInfo').textContent=$('boxes').checked && !$('mapOnly').checked?'':scanStatus
  render()
 }
-setInterval(watchMotion,85)
+setInterval(watchMotion,65)
 
 let candidates=[], scanStatus=''
 const pendingBoxes=new Map()
 $('mapOnly').onchange=render
 $('glare').onchange=render
+$('tableLock').onchange=()=>{
+ say($('tableLock').checked?'Tabletop lock on. The animation stays in its original layout as the camera moves.':'Tabletop lock off. Move an individual display to pan its view.')
+ render()
+}
 $('boxes').onchange=render
 // Coordinates describe the unmirrored video, independent of display DPI.
 function outline(pen,pt,w,h,label,confirmed,glow){
@@ -283,7 +287,7 @@ function render(){
  stage.classList.toggle('dim',glare)
  $('captureLabel').hidden=!stream
  $('viewOptions').hidden=!stream
- $('viewNote').textContent=mapOnly?'Camera still on · '+($('track').checked?'Following movement':'Using saved positions'):
+ $('viewNote').textContent=$('tableLock').checked?'Picture fixed · Camera boxes still follow phones':mapOnly?'Camera still on · '+($('track').checked?'Following movement':'Using saved positions'):
    glare?(active.length<=8?'Dimmed preview · Pink and green scan':'Dimmed preview · Use Find one phone for a two-colour check'):''
  $('boxes').disabled=mapOnly
  const boxes=!!stream && !mapOnly && $('boxes').checked
@@ -951,8 +955,8 @@ function startPerformance(local,explore=false){
      }
    }
    if(explore){
-     say('Explore is live. Move a display to pan its view. Click a phone to play a note. Press Esc to stop.')
-     $('orderInfo').textContent=title+' · Exploring until stopped · Keep the camera still.'
+     say($('tableLock').checked?'Explore is live. The layout is locked. Click a phone to play a note. Press Esc to stop.':'Explore is live. Move a display to pan its view. Click a phone to play a note. Press Esc to stop.')
+     $('orderInfo').textContent=title+' · Exploring until stopped · Use Tabletop lock for stationary phones.'
      while(t===task && exploring && stream && clients.some(p=>moving?.motion.tracks.has(p.id)))await sleep(240)
      if(t===task)blackout()
      return

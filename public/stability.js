@@ -48,8 +48,142 @@ export function roomReference(){
    if(votes.length>=4){
      const x=median(votes.map(v=>v[0])),y=median(votes.map(v=>v[1]))
      const support=votes.filter(([a,b])=>Math.abs(a-x)<=1&&Math.abs(b-y)<=1)
-     if(support.length>=Math.max(4,votes.length*.55)){dx=x/width;dy=y/height}
+     if(support.length>=Math.max(4,votes.length*.55)){
+       dx=x/width;dy=y/height
+       return [dx,dy]
+     }
    }
-   return [dx,dy]
+   return null
+ }
+}
+
+// Estimate the camera transform from matching screen corners. Coordinates
+// are normalized to frame size so the preview and full sensor use one model.
+const identity=[1,0,0,0,1,0,0,0]
+function project(m,x,y){
+ const z=1+m[6]*x+m[7]*y
+ return [(m[0]*x+m[1]*y+m[2])/z,(m[3]*x+m[4]*y+m[5])/z]
+}
+// Least-squares planar transform. Fit current image -> original map so
+// only the residual motion of a display changes its crop.
+function plane(pairs){
+ if(pairs.length<6)return
+ const a=Array.from({length:8},()=>new Float64Array(9))
+ function add(row){
+   for(let i=0;i<8;i++)for(let j=i;j<=8;j++)a[i][j]+=row[i]*row[j]
+ }
+ for(const [x,y,u,v] of pairs){
+   add([x,y,1,0,0,0,-u*x,-u*y,u])
+   add([0,0,0,x,y,1,-v*x,-v*y,v])
+ }
+ for(let i=0;i<8;i++)for(let j=0;j<i;j++)a[i][j]=a[j][i]
+ for(let i=0;i<8;i++){
+   let k=i
+   for(let j=i+1;j<8;j++)if(Math.abs(a[j][i])>Math.abs(a[k][i]))k=j
+   if(Math.abs(a[k][i])<1e-9)return
+   const tmp=a[k];a[k]=a[i];a[i]=tmp
+   const pivot=a[i][i]
+   for(let c=i;c<9;c++)a[i][c]/=pivot
+   for(let j=0;j<8;j++)if(i!==j){
+     const factor=a[j][i]
+     for(let c=i;c<9;c++)a[j][c]-=factor*a[i][c]
+   }
+ }
+ const m=a.map(row=>row[8])
+ // Reject degenerate or inverted fits from coincident or misread screens.
+ if(!m.every(Number.isFinite)||m[0]*m[4]-m[1]*m[3]<.09)return
+ if(Math.min(1+m[6],1+m[7],1+m[6]+m[7])<.22)return
+ return m
+}
+function pairsOf(ref,point){
+ const pairs=[]
+ point.corners?.forEach((p,i)=>{
+   const q=ref.corners?.[i]
+   if(p&&q)pairs.push([...p,...q])
+ })
+ return pairs
+}
+function medianValue(v){return v.sort((a,b)=>a-b)[v.length>>1]}
+
+export function stableMap(anchors){
+ let previous=identity
+ const background=roomReference()
+ return (updates,w,h,data)=>{
+   const group=[]
+   for(const [id,point] of updates){
+     const ref=anchors.get(id)
+     if(!ref)continue
+     const size=Math.min(ref.w*w,ref.h*h)||70
+     group.push({id,point,ref,size,pairs:pairsOf(ref,point)})
+   }
+   const moves=new Map()
+   if(!group.length)return moves
+   // If the last other reference goes out of frame, hold the crop until
+   // another screen is visible. A lone blob cannot explain camera travel.
+   if(group.length<2&&anchors.size>1)return moves
+   if(anchors.size===1){
+     const shift=background(data,w,h,anchors)
+     if(!shift)return moves
+     const [sx,sy]=shift
+     const {id,point,ref}=group[0]
+     moves.set(id,[point.x-ref.x-sx,point.y-ref.y-sy])
+     return moves
+   }
+   const errors=(m,g)=>{
+     const {point:p,ref:r,pairs}=g
+     const [u,v]=project(m,p.x,p.y)
+     let sum=0
+     for(const [x,y,a,b] of pairs){
+       const t=project(m,x,y)
+       sum+=((t[0]-a)*w)**2+((t[1]-b)*h)**2
+     }
+     return pairs.length>=3?Math.sqrt(sum/pairs.length):Math.hypot((u-r.x)*w,(v-r.y)*h)
+   }
+   let best=null
+   function consider(m){
+     if(!m)return
+     let score=0
+     const fixed=[]
+     for(const g of group){
+       const err=errors(m,g),limit=Math.max(2.4,.028*g.size)
+       if(err<=limit){fixed.push(g);score+=1-.33*(err/limit)**2}
+     }
+     if(fixed.length>=2&&(!best||score>best.score))best={m,fixed,score}
+   }
+   consider(identity);consider(previous)
+   // Score whole displays, never individual LEDs. Two stationary phones
+   // can explain translation, zoom, roll and perspective on a tabletop.
+   consider(plane(group.flatMap(g=>g.pairs)))
+   if(!best||best.fixed.length<group.length){
+     for(let i=0;i<group.length;i++)for(let j=0;j<i;j++){
+       const a=group[i],b=group[j]
+       consider(plane([...a.pairs,...b.pairs]))
+     }
+   }
+   if(best){
+     const fit=plane(best.fixed.flatMap(g=>g.pairs))
+     if(fit&&best.fixed.every(g=>errors(fit,g)<=Math.max(2.4,.028*g.size)))best.m=fit
+     previous=best.m
+   }else{
+     // On two displays a lone movement must not drag the still phone.
+     // Use the prior projection if any one phone still agrees with it.
+     const still=group.some(g=>errors(previous,g)<Math.max(3,g.size*.04))
+     if(!still){
+       const sx=medianValue(group.map(g=>g.ref.x-g.point.x))
+       const sy=medianValue(group.map(g=>g.ref.y-g.point.y))
+       const shifted=[1,0,sx,0,1,sy,0,0]
+       if(group.filter(g=>errors(shifted,g)<Math.max(4,g.size*.06)).length<2)return moves
+       previous=shifted
+     }
+   }
+   for(const g of group){
+     if(best?.fixed.includes(g)){moves.set(g.id,[0,0]);continue}
+     const {point:p,ref:r}=g
+     const [u,v]=project(previous,p.x,p.y)
+     if(!Number.isFinite(u+v))continue
+     if(Math.hypot((u-r.x)*w,(v-r.y)*h)<Math.max(3,g.size*.035))moves.set(g.id,[0,0])
+     else moves.set(g.id,[u-r.x,v-r.y])
+   }
+   return moves
  }
 }

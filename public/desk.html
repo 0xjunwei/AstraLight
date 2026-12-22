@@ -100,11 +100,12 @@ button.gold{font-weight:700}
 #scanDetails{white-space:pre-line;font-size:14px;line-height:1.65;color:var(--text);margin:6px 0}
 #viewOptions{margin-top:10px;gap:8px 16px;font-size:14px}
 #viewOptions label{cursor:pointer}
+#lockLabel{color:var(--aqua);font-weight:650}
 #viewNote{font-size:13px;color:var(--muted)}
 #stage.live.dim #cam,#stage.live.dim #remoteCam{filter:brightness(.68) contrast(.94) saturate(1.22)}
 #stage.live.map #overlay{background:radial-gradient(circle,#86bcff28 .9px,transparent 1px) 0 0/22px 22px,radial-gradient(ellipse at center,#142c53 0,#08132a 65%,#050c1b)}
 #retry{border-color:#92723c;color:#ffdc85;background:#302718}
-#boxes,#track,#glare,#mapOnly{accent-color:var(--aqua);vertical-align:-1px}
+#boxes,#track,#glare,#mapOnly,#tableLock{accent-color:var(--aqua);vertical-align:-1px}
 #cinema{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#060c1c;pointer-events:none}
 #performance{background:linear-gradient(109deg,#152444,#14203c 60%,#21234a);border:1px solid #39466b;border-radius:15px;padding:14px;margin:14px 0}
 #performance .row{margin-top:10px;gap:8px}
@@ -199,6 +200,7 @@ select option{background:#101c37;color:#f6f9ff}
 <div class="row" id="viewOptions" hidden>
 <label><input type="checkbox" id="glare"> Reduce glare</label>
 <label><input type="checkbox" id="mapOnly"> Map only</label>
+<label id="lockLabel" title="Keep each phone’s part of the scene fixed while the camera moves. The animation and piano keep playing."><input type="checkbox" id="tableLock"> Tabletop lock</label>
 <span id="viewNote"></span>
 </div>
 <div id="lensStatus" role="status" hidden></div><div id="stage">
@@ -311,5 +313,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=12"></script>
+<script type="module" src="/host.js?v=13"></script>
 </body></html>

@@ -1,3 +1,4 @@
+import {stableMap} from './stability.js?v=13'
 import {followSnow} from './tracker.js?v=6'
 
 const median=(numbers,fallback)=>numbers.length?numbers.sort((a,b)=>a-b)[Math.floor(numbers.length/2)]:fallback
@@ -23,10 +24,15 @@ export function snowMotion(tiles,pins,send){
    }
    return median(slopes,median(points.filter(p=>p[extent]).map(p=>p.tile[extent]/p[extent]),1))
  }
+ const relative=stableMap(origin)
  const sx=scale('x','w'),sy=scale('y','h')
  let pending=false,lastSent=0,dirty=false,issue=false
- function sample(data,w,h,time){
+ function sample(data,w,h,time,clients,measurement,locked=false){
    const updates=followSnow(data,w,h,tracks)
+   const moves=relative(updates,w,h,data)
+   if(locked)for(const id in views){
+     if(views[id][0]||views[id][1]){views[id]=[0,0];dirty=true}
+   }
    for(const [id,p] of tracks){
      const next=updates.get(id)
      if(!next){
@@ -38,7 +44,9 @@ export function snowMotion(tiles,pins,send){
      tracks.set(id,next)
      pins.set(id,{x:next.x,y:next.y,w:next.w,h:next.h})
      const a=origin.get(id)
-     const dx=quantize((next.x-a.x)*sx),dy=quantize((next.y-a.y)*sy)
+     const delta=moves.get(id)
+     if(locked||!delta)continue
+     const dx=quantize(delta[0]*sx),dy=quantize(delta[1]*sy)
      if(Math.abs(views[id][0]-dx)>.012*a.tile.w || Math.abs(views[id][1]-dy)>.012*a.tile.h){
        dirty=true;views[id]=[dx,dy]
      }
