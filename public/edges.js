@@ -1,4 +1,4 @@
-import {rimPixels,findRim} from './rim.js?v=20'
+import {rimPixels,findRim} from './rim.js?v=21'
 // After a scan the screen dimensions and IDs are known. Search locally for
 // opposite, parallel colour boundaries. A moving flake or reflection rarely
 // crosses the same boundary on most of the sample lines.
@@ -50,19 +50,25 @@ function axis(data,w,h,cx,cy,span,cross,vertical,wide=false){
  if(best>(wide?.35:.27))return {centre,extent,incline}
 }
 
-export function followEdges(data,w,h,tracks,group){
+export function followEdges(data,w,h,tracks,group,measurement){
  const found=new Map()
  if(data?.length!==w*h*4)return found
- const bins=group.some(p=>Number.isInteger(p.rim))?rimPixels(data,w,h):null
+ let bins
  for(const {id,aspect,rim} of group){
    const p=tracks.get(id)
    if(!p?.w||!p.h)continue
    if(Number.isInteger(rim)){
-     const fit=findRim(bins[rim],w,h,p,aspect)
-     if(fit){found.set(id,fit);continue}
-     // Keep the last reliable crop under glare. Never follow a case or
-     // toolbar after seeing the optical ID of this particular display.
-     if(p.rim || !p.miss)continue
+     // A missing ID must never fall through to unlabelled case edges.
+     // Prefer the uncompressed measurement, with local colour matching
+     // for webcams and cameras that missed the calibration dots.
+     let fit=measurement?.rims?.[rim]
+     if(!fit||Math.abs(Math.log((fit.w*w/(fit.h*h))/(aspect/1000||p.w*w/(p.h*h))))>.19 ||
+       Math.abs(Math.log(fit.w*fit.h/(p.w*p.h)))>.78){
+       bins??=rimPixels(data,w,h)
+       fit=findRim(bins[rim],w,h,p,aspect)
+     }
+     if(fit)found.set(id,{...fit,rim:true})
+     continue
    }
    let bw=p.w*w,bh=p.h*h
    if(aspect && (aspect>1000)!==(bw>bh) && Math.abs(Math.log(bw/bh))>.25)[bw,bh]=[bh,bw]

@@ -11,6 +11,12 @@ const closed=()=>fail('This room is closed or the code is incorrect.',404)
 const denied=()=>fail('Only the host of this room can do that.',403)
 const liveFor=4*60*60*1000
 const windowMs=5500
+// The existing client capability integer reserves -1 for legacy phones.
+// Keep bit 0 for piano readiness and expose the edge protocol separately.
+const edgeFlag=2
+function clientCapabilities(value:number){
+  return {piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0}
+}
 
 function validFlight(value:unknown):value is {lanes:number[],pass:number[]}{
   if(!value || typeof value!=='object'||Array.isArray(value))return false
@@ -185,7 +191,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       return respond({ok:true})
     }
     const sound=body.sound===true?1:0
-    const piano=typeof body.piano==='boolean'?Number(body.piano):-1
+    const piano=typeof body.piano==='boolean'?(Number(body.piano)|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
       // Allocate only inside the insert. Concurrent joins never share a number.
@@ -312,11 +318,11 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       '$[#]',json(?)) WHERE room=? AND id=? AND touched>?
       AND EXISTS(SELECT 1 FROM rooms WHERE code=? AND rev=?) RETURNING piano`)
       .bind(JSON.stringify(note),room,id,now-windowMs,room,rev).first<{piano:number}>()
-    return respond({ok:!!result,piano:result?.piano})
+    return respond({ok:!!result,piano:result?clientCapabilities(result.piano).piano:undefined})
   }
   if(act==='status'){
-    const list=await db.prepare('SELECT id,seen,touched,sound,aspect,piano FROM phones WHERE room=? AND touched>? ORDER BY id').bind(room,now-windowMs).all()
-    return respond({phones:list.results,rev:owner.rev,expires:owner.expires})
+    const list=await db.prepare('SELECT id,seen,touched,sound,aspect,piano FROM phones WHERE room=? AND touched>? ORDER BY id').bind(room,now-windowMs).all<{piano:number}>()
+    return respond({phones:list.results.map(p=>({...p,...clientCapabilities(p.piano)})),rev:owner.rev,expires:owner.expires})
   }
   if(act==='close'){
     await db.prepare('DELETE FROM rooms WHERE code=? AND owner=?').bind(room,host).run()

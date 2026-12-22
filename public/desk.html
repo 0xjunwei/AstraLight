@@ -236,7 +236,8 @@ select option{background:#101c37;color:#f6f9ff}
 <div id="keys"></div>
 <p id="keyScore" hidden>Try Jingle Bells &nbsp; <b>3 3 3 &nbsp;·&nbsp; 3 3 3 &nbsp;·&nbsp; 3 4 1 2 3</b></p>
 </div>
-<div id="boxLegend" class="row" hidden><b>Unconfirmed</b><b>Mapped</b><span id="boxStatus"></span></div>
+<div id="boxLegend" class="row" hidden><b>Unconfirmed</b><b>Detected</b><span>Grey dots · saved</span><span id="boxStatus"></span></div>
+<p id="edgeNotice" role="status" hidden style="color:#ffdc83;font-size:14px;margin:8px 0"></p>
 <p id="hint" role="status">Invite two or more people to try a wave. One phone is enough to test a colour.</p>
 <div class="row" style="margin:6px 0 12px">
 <label style="font-size:14px"><input type="checkbox" id="boxes" checked> Show boxes</label>
@@ -329,5 +330,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=20"></script>
+<script type="module" src="/host.js?v=21"></script>
 </body></html>

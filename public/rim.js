@@ -1,21 +1,22 @@
 // A narrow continuous line around the drawable viewport. The four colours
 // identify small demo groups even when their cases touch or cross.
-export const rimColors=['#16cfb5','#ff5395','#ffab27','#78e33e']
-const thickness=.021
+export const rimColors=['#36ff79','#ff429a','#ffb328','#11e4f5']
+const thickness=.021,inset=.009
 export function drawRim(ctx,w,h,index){
  const d=Math.max(1,Math.min(w,h)*thickness)
  ctx.save()
  ctx.setTransform(1,0,0,1,0,0)
  ctx.strokeStyle=rimColors[index]
  ctx.lineWidth=d
- ctx.strokeRect(d/2,d/2,w-d,h-d)
+ const left=d/2+inset*Math.min(w,h)
+ ctx.strokeRect(left,left,w-2*left,h-2*left)
  ctx.restore()
 }
 function hue(r,g,b){
- if(g-r>24 && b-r>18 && Math.abs(b-g)<.52*(g-r)+12)return 0
+ if(g-r>24 && g-b>15 && g-b>(g-r)*.24)return 0
  if(r-g>18 && b-g>6 && b-r<55)return 1
  if(r-b>23 && g-b>10 && r-g>7)return 2
- if(g-b>21 && g-r>13 && r-b>1)return 3
+ if(g-r>22 && b-r>20 && b-g<.8*(g-r)+9)return 3
  return -1
 }
 // Vote for lines across the whole image, not just near the last position.
@@ -57,15 +58,15 @@ export function findRim(points,w,h,p,aspect){
  if(!p?.w||!p.h||!points)return
  let bw=p.w*w,bh=p.h*h
  if(aspect && (aspect>1000)!==(bw>bh))[bw,bh]=[bh,bw]
- const short=Math.min(bw,bh),line=Math.max(1,short*thickness)
+ const short=Math.min(bw,bh),line=Math.max(1,short*(thickness+2*inset))
  if(short<18||points.length<1.1*(bw+bh))return
  const pad=Math.ceil(Math.hypot(w,h)),n=2*pad+1
  const X=new Uint32Array(n),Y=new Uint32Array(n)
- const radius=Math.max(1,Math.ceil(line*.75))
- let best,score=0
+ const radius=Math.max(1,Math.ceil(short*thickness*.81))
+ const candidates=[]
  // Bound work when a background object fills the image with one colour.
  const step=2*Math.ceil(points.length/32000)
- for(let j=-14;j<=14;j++){
+ for(let j=-19;j<=19;j++){
    const a=j*.025,c=Math.cos(a),s=Math.sin(a)
    X.fill(0);Y.fill(0)
    for(let k=0;k<points.length;k+=step){
@@ -80,13 +81,18 @@ export function findRim(points,w,h,p,aspect){
      const x=(u.mid-pad)*c-(v.mid-pad)*s,y=(v.mid-pad)*c+(u.mid-pad)*s
      const strength=Math.min(u.strength,v.strength)+.28*(u.strength+v.strength)
      const rank=strength/(1+error*2+.24*Math.abs(Math.log(u.scale))+.12*Math.hypot(x/w-p.x,y/h-p.y))
-     if(rank>score){
-       score=rank
-       best={x,y,c,s,a,bw:(bw-line)*u.scale,bh:(bh-line)*v.scale}
-     }
+     candidates.push({rank,x,y,c,s,a,bw:(bw-line)*u.scale,bh:(bh-line)*v.scale})
    }
  }
- if(!best)return
+ // A reflection can outvote the real edge. Try the next strong fit
+ // if the winning lines don't actually enclose a coloured rectangle.
+ candidates.sort((a,b)=>b.rank-a.rank)
+ for(const candidate of candidates.slice(0,6)){
+   const fit=refineRim(points,w,h,candidate,radius)
+   if(fit)return fit
+ }
+}
+function refineRim(points,w,h,best,radius){
  // Refine each edge using its own visible samples. A bright toolbar, an
  // interior firework or an unrelated object must not pass as a rectangle.
  const {x,y,c,s,a}=best
@@ -105,7 +111,7 @@ export function findRim(points,w,h,p,aspect){
  const coverage=sides.map(q=>q.mask.toString(2).split('1').length-1)
  if(Math.min(...coverage)<4||coverage.reduce((a,b)=>a+b,0)<25)return
  const [l,r,t,b]=sides.map(q=>q.sum/q.count)
- const d=Math.min(r-l,b-t)*thickness/(1-thickness)
+ const d=Math.min(r-l,b-t)*(thickness+2*inset)/(1-thickness-2*inset)
  return {x:(x+c*(l+r)/2-s*(t+b)/2)/w,y:(y+s*(l+r)/2+c*(t+b)/2)/h,
    w:(r-l+d)/w,h:(b-t+d)/h,roll:a,rim:true}
 }

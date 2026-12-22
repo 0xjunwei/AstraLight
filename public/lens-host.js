@@ -4,7 +4,11 @@ export function unpack(packet){
  const bytes=new Uint8Array(packet),split=bytes.indexOf(10)
  if(split<1||split>20000||bytes[split+1]!==255||bytes[split+2]!==216)throw Error('Invalid camera packet.')
  const measurement=JSON.parse(new TextDecoder().decode(bytes.subarray(0,split)))
- const {w,h,dots}=measurement
+ const {w,h,dots,rims}=measurement
+ if(rims!==undefined && (!Array.isArray(rims)||rims.length>4||rims.some(p=>p!==null&&(
+    ![p.x,p.y,p.w,p.h,p.roll].every(Number.isFinite)||p.x<0||p.x>1||p.y<0||p.y>1||
+    p.w<=0||p.h<=0||p.w>1.1||p.h>1.1||Math.abs(p.roll)>.5))))
+   throw Error('Invalid screen outlines.')
  if(![w,h].every(n=>Number.isInteger(n)&&n>=64&&n<=1440)||!Array.isArray(dots)||dots.length>112||
    dots.some(({x,y,d,k,dark})=>![x,y,d,dark].every(Number.isFinite)||x<0||x>w||y<0||y>h||d<=0||d>w||!Number.isInteger(k)||k<0||k>3))
    throw Error('Invalid camera measurements.')
@@ -39,7 +43,7 @@ export function initLens({room,host},qr,onFrame,onEnd){
      const res=await channel('lensCreate',{room,host,pub:rx.pub})
      s.session=res.session
      if(s!==current)return release(s)
-     s.link=location.origin+'/lens.html#'+room+'.'+res.invite
+     s.link=location.origin+'/lens.html?v=21#'+room+'.'+res.invite
      $('lensQR').innerHTML=qr(s.link)
      $('copyCamera').disabled=false;note.textContent='One use · Expires in 5 minutes · Keep this window open.'
      let lastGood=performance.now(),pairedAt=0,count=0,base=0
@@ -82,7 +86,7 @@ export function initLens({room,host},qr,onFrame,onEnd){
          if(gap>14500)throw Error('Phone camera timed out.')
          if(gap>2000&&s.live)info.textContent='Phone camera paused · Waiting for a fresh frame'
        }
-       await new Promise(resolve=>setTimeout(resolve,pairedAt?95:480))
+       await new Promise(resolve=>setTimeout(resolve,pairedAt?(data?.frame?25:65):480))
      }
    }catch(e){
      if(s!==current)return

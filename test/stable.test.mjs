@@ -75,3 +75,39 @@ test('display animation never reverses when clock estimates jitter, and motion s
  }
  assert.ok(Math.abs(last.dx-.25)<.0001)
 })
+
+test('a large recovery is rate limited in phone-local units even with a late frame',()=>{
+ const c=displayMotion(.24,.38)
+ let prev=c.tick(0,0)
+ c.move(.24,-.32)
+ let t=0
+ for(let i=0;i<100;i++){
+   t+=i===3?220:16
+   const step=c.tick(t,t)
+   assert.ok(step.dx>=prev.dx && step.dx-prev.dx<.06*.24)
+   assert.ok(step.dy<=prev.dy && prev.dy-step.dy<.06*.38)
+   prev=step
+ }
+ assert.ok(Math.abs(prev.dx-.24)<.0001&&Math.abs(prev.dy+.32)<.0001)
+})
+
+test('background texture disambiguates a pan opposite to the sliding display',async()=>{
+ const {cameraReference}=await import('../public/camera-reference.js')
+ const choose=cameraReference(),w=640,h=360
+ const frame=shift=>{
+   const data=new Uint8ClampedArray(w*h*4)
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+     const n=Math.floor((x-shift)/13)+Math.floor(y/17)*23
+     const v=Math.floor(120+94*Math.sin(n*3.17+Math.sin(n*2.4)))
+     data.set([v,v,v,255],(y*w+x)*4)
+   }
+   return data
+ }
+ const p=(x,y)=>({x:x/w,y:y/h,w:.29,h:.19,roll:0})
+ const a=p(320,90),b=p(320,240)
+ choose([{id:1,p:a,prior:a},{id:2,p:b,prior:b}],frame(0),w,h,0,false)
+ // Camera motion carried both displays 36 pixels left. The bottom
+ // display moved 44 right and therefore travelled less in the image.
+ const pair=[{id:2,p:p(328,240),prior:b,travel:8},{id:1,p:p(284,90),prior:a,travel:36}]
+ assert.equal(choose(pair,frame(-36),w,h,200,true),1)
+})

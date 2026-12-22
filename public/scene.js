@@ -1,7 +1,7 @@
 import {pose,onstage} from './flight.js?v=14'
-import {displayMotion} from './display-motion.js?v=13'
+import {displayMotion} from './display-motion.js?v=21'
 import {drawBeacons} from './beacons.js?v=13'
-import {drawRim} from './rim.js?v=20'
+import {drawRim} from './rim.js?v=21'
 import {night} from './night.js?v=20'
 import {drawWinter} from './winter.js?v=6'
 const sleigh=typeof Image==='function'?new Image():null
@@ -167,7 +167,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
  const launches=new Map()
  const snow=view.kind==='snow', W=view.ratio*1000
  const flakes=snowField(snow?Math.max(500,W):W,snow,view.density)
- const motion=displayMotion(),textures=snow?snowTextures():null
+ const motion=displayMotion(view.w,view.h),textures=snow?snowTextures():null
  let frame,stopped=false,currentSize='',sprite=null,last=-Infinity
  function resize(){
    const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight

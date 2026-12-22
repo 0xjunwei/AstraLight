@@ -117,3 +117,47 @@ test('edge IDs ignore case and browser bars and isolate a slide from camera roll
  assert.ok(Math.abs(updates[3][5]*338+60)<5)
  assert.deepEqual(updates[5].slice(5,7),[0,0])
 })
+
+test('a bright browser rectangle never substitutes for a missing colour ID, including on alternate frames',()=>{
+ const pins=setup()
+ const data=frame(pins,0,0)
+ // Contrast alone would accept the lit viewport.
+ assert.equal(followEdges(data,w,h,pins,group).size,3)
+ const members=group.map((p,rim)=>({...p,rim}))
+ for(const miss of [0,1,2,7]){
+   for(const p of pins.values())p.miss=miss
+   assert.equal(followEdges(data,w,h,pins,members).size,0)
+ }
+})
+
+test('native edge measurements survive a washed-out preview and reappear after a missed ID',async()=>{
+ const {sensorTracker}=await import('../public/sensor.js')
+ const {rimColors}=await import('../public/rim.js')
+ const measure=sensorTracker()
+ const width=540,height=960
+ const frame=(cx,cy,lit)=>{
+   const data=new Uint8ClampedArray(width*height*4)
+   const rgb=rimColors[0].slice(1).match(/../g).map(x=>parseInt(x,16))
+   if(lit)for(let y=-70;y<70;y++)for(let x=-182;x<182;x++){
+     const d=Math.min(181.5-Math.abs(x+.5),69.5-Math.abs(y+.5))
+     if(d>=1&&d<4)data.set([...rgb,255],4*((cy+y)*width+cx+x))
+   }
+   return data
+ }
+ const dots=[]
+ for(const x of [96,439])for(const y of [580,699])dots.push({k:0,x,y,d:12})
+ const blank=frame(0,0,false)
+ measure(blank,width,height,dots)
+ const p={x:267.5/width,y:639.5/height,w:364/width,h:140/height}
+ const pins=new Map([[3,p]])
+ const screens=[{id:3,rim:0,aspect:2600}]
+ for(const [x,y,visible] of [[268,640,true],[307,632,true],[307,632,false],[205,612,true]]){
+   const rims=measure(frame(x,y,visible),width,height,[])
+   const found=followEdges(blank,width,height,pins,screens,{rims})
+   assert.equal(found.has(3),visible)
+   if(visible){
+     assert.ok(Math.abs(found.get(3).x*width-x)<1)
+     assert.ok(Math.abs(found.get(3).y*height-y)<1)
+   }
+ }
+})

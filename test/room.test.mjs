@@ -201,3 +201,22 @@ test('moving fireworks retarget the shared launch path without replacing the mus
  scene.rim=4
  await send('paint',{room,host,cues,delay:1000},400)
 })
+
+test('the conductor distinguishes old displays while preserving each piano state',async t=>{
+ const send=setup(t),{room,host}=await send('create')
+ const first={room,token:'1'.repeat(32),piano:true,edgeVersion:21}
+ const second={room,token:'2'.repeat(32),piano:false}
+ await send('join',first)
+ await send('join',second)
+ const devices=async()=> (await send('status',{room,host})).phones.map(p=>[p.id,p.piano,p.edgeVersion])
+ assert.deepEqual(await devices(),[[1,1,21],[2,0,0]])
+ await send('poll',{...second,edgeVersion:21})
+ assert.deepEqual(await devices(),[[1,1,21],[2,0,21]])
+})
+
+test('camera rejects out-of-frame and malformed native measurements',()=>{
+ for(const rims of [[{x:2,y:.4,w:.4,h:.2,roll:0}],[{x:.3,y:.4,w:.3,h:.3}],Array(5).fill(null)]){
+   const bytes=new TextEncoder().encode(JSON.stringify({w:960,h:540,dots:[],rims})+'\n')
+   assert.throws(()=>unpack(new Uint8Array([...bytes,255,216,255,217])),/outlines/)
+ }
+})

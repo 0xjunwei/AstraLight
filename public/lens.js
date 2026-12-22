@@ -1,4 +1,5 @@
-import {centres} from './beacons.js?v=11'
+import {centres} from './beacons.js?v=20'
+import {sensorTracker} from './sensor.js?v=21'
 import {channel,transmitter} from './test-channel.js'
 const $=id=>document.getElementById(id)
 const video=$('video'),start=$('start'),stop=$('stop')
@@ -27,13 +28,14 @@ function finish(note='Camera stopped. Scan a new camera QR to reconnect.'){
 stop.onclick=()=>finish()
 window.addEventListener('pagehide',()=>finish())
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active?.media)finish()})
-async function pack(save){
+async function pack(save,measure){
  const scale=Math.min(1,(save?960:1440)/Math.max(video.videoWidth,video.videoHeight))
  const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale)
  if(scan.width!==w||scan.height!==h){scan.width=w;scan.height=h}
  ctx.drawImage(video,0,0,w,h)
- const dots=centres(ctx.getImageData(0,0,w,h).data,w,h)
- const meta=JSON.stringify({w,h,dots})+'\n'
+ const raw=ctx.getImageData(0,0,w,h).data
+ const dots=centres(raw,w,h),rims=measure(raw,w,h,dots)
+ const meta=JSON.stringify({w,h,dots,rims})+'\n'
  for(const [edge,quality] of [[save?640:960,save ? .54 : .72],[640,.48],[480,.38]]){
    const factor=Math.min(1,edge/Math.max(w,h))
    preview.width=Math.round(w*factor);preview.height=Math.round(h*factor)
@@ -45,13 +47,13 @@ async function pack(save){
 }
 async function send(s,seal){
  let seq=0,last=-1,ok=performance.now(),count=0,begin=ok
- const save=$('save').checked
+ const save=$('save').checked,measure=sensorTracker()
  while(s===active){
    const tick=performance.now()
    if(tick-ok>14500)throw Error('Connection lost. Scan a fresh camera QR.')
    if(video.readyState<2||!video.videoWidth||last===video.currentTime){await wait(80);continue}
    last=video.currentTime
-   const packet=await seal(await pack(save))
+   const packet=await seal(await pack(save,measure))
    if(s!==active)return
    try{
      await channel('lensPush',{room,writer:s.writer,seq:++seq,...packet})
@@ -67,7 +69,7 @@ async function send(s,seal){
      if(s===active)status('Reconnecting…')
      await wait(400)
    }
-   await wait(Math.max(0,(save?400:190)-(performance.now()-tick)))
+   await wait(Math.max(0,(save?360:125)-(performance.now()-tick)))
  }
 }
 start.onclick=async()=>{

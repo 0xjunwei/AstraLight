@@ -130,6 +130,7 @@
         <p>On other phones, tap the display after joining and choose Full screen if available. Set the phone’s orientation before scanning.</p>
       </details>
       <a href="/">Use another room code</a>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 21</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -145,7 +146,7 @@
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {animateScene} from './scene.js?v=20';
+    import {animateScene} from './scene.js?v=21';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
     const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
@@ -512,7 +513,7 @@
     }
 
     function relay(act, s, options = {}) {
-      const body = {act, room, token:s.token, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+      const body = {act, room, token:s.token, edgeVersion:21, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
       if (act === 'poll') body.seen = s.rev;
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},
@@ -548,7 +549,7 @@
         const live=scene?.live && (scene.explore || Date.now()+s.offset<s.start+16000);
         if (active === s) {
           const quick=!s.offline && s.id!=null && (s.id<=16 || Date.now()<s.fastUntil);
-          s.pollTimer=setTimeout(()=>poll(s),scene?.explore?95:live?165:quick?105:520);
+          s.pollTimer=setTimeout(()=>poll(s),Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
         }
       }
     }

@@ -1,11 +1,11 @@
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
 import {createKeyboard} from './keyboard.js?v=12'
-import {initLens} from './lens-host.js?v=11'
+import {initLens} from './lens-host.js?v=21'
 import {detectBeacons,markerSize} from './beacons.js?v=20'
-import {roomMotion} from './room-motion.js?v=20'
+import {roomMotion} from './room-motion.js?v=21'
 import {snowMotion} from './snow-motion.js?v=13'
 import {arrange,fireworksLayout,rotatedPins,lightColour,scoreShow} from './conduct.js?v=20'
-import {animateScene} from './scene.js?v=20'
+import {animateScene} from './scene.js?v=21'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
@@ -185,7 +185,10 @@ function watchMotion(){
     return
  }
  let pixels
- try{pixels=grab(session.individual||clients.length>24?960:640)}
+ try{
+   const width=session.litEdges&&remote?Math.min(frameWidth(),960):session.individual||clients.length>24?960:640
+   pixels=grab(width)
+ }
  catch{
    for(const id of motion.tracks.keys())motion.held.add(id)
    session.seen=0
@@ -200,7 +203,7 @@ function watchMotion(){
  if(!historyFrames.length || time-historyFrames.at(-1).time>205)historyFrames.push({time,updates})
  while(historyFrames.length && time-historyFrames[0].time>4000)historyFrames.shift()
  const waiting=[...motion.held].filter(id=>clients.some(p=>p.id===id))
- scanStatus=updates.size+' / '+(count??clients.length)+' in view'+(issue?' · waiting for relay':waiting.length?' · holding '+waiting.slice(0,5).map(num).join(', '):$('tableLock').checked?' · layout locked':session.edges?' · following edges':' · following phones')
+ scanStatus=updates.size+' / '+(count??clients.length)+' in view'+(issue?' · waiting for relay':waiting.length?' · holding '+waiting.slice(0,5).map(num).join(', ')+(session.litEdges?' · keep all edges visible':''):$('tableLock').checked?' · layout locked':session.edges?' · following edges':' · following phones')
  $('trackingInfo').textContent=$('boxes').checked && !$('mapOnly').checked?'':scanStatus
  render()
 }
@@ -278,6 +281,13 @@ function render(){
  keyboard.render(clients,(busy&&!exploring)||drawing,!!selected)
  showInfo()
  const active=ids()
+ const assisted=stream && $('showKind').value==='fireworks' && active.length<=4 &&
+   $('rim').checked && !$('cornerDots').checked
+ const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
+ const warning=$('edgeNotice')
+ warning.hidden=!outdated.length
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 21 on the join page.':''
+ if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
    (moving && now()>=moving.start?' &nbsp;·&nbsp; <b>'+moving.seen+'</b> in view':'')
@@ -338,6 +348,10 @@ function render(){
    const title=num(p.id)+(playable?' · '+keyboard.name(p.id):'')
    if(boxes && pt.w && pt.h){
      const held=moving?.motion.held.has(p.id) || (moving?.individual && !moving.motion.tracks.has(p.id))
+     // A stale rectangle floating above a different phone looks like a
+     // live detection. Show one dashed frame, then keep the saved pin
+     // internally and name the missing phone in the tracking status.
+     if(held && moving?.litEdges && moving.motion.tracks.get(p.id)?.miss>1)continue
      outline(ctx,pt,w,h,title+(held?'?':''),!held,ringing?ink:glowing&&!moving?(flash===p.id?color:p.color):null)
      continue
    }
@@ -1186,7 +1200,7 @@ function qr(url){
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'" fill="#060c18"/></svg>'
 }
 function boot(){
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room)
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','21')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

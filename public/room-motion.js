@@ -1,4 +1,5 @@
-import {followEdges} from './edges.js?v=20'
+import {cameraReference} from './camera-reference.js?v=21'
+import {followEdges} from './edges.js?v=21'
 import {stableMap} from './stability.js?v=15'
 import {detectBeacons} from './beacons.js?v=20'
 import {arrange,rotatedPins,fireworksLayout} from './conduct.js?v=20'
@@ -20,18 +21,18 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
  let relative=stableMap(anchors),refined=false
  // When both edge IDs are visible, compare separation in the original
  // camera plane. A common pan, zoom or roll must not slide the artwork.
- let lastPair
- function pairedMotion(updates,w,h){
+ let lastPair,reference=cameraReference()
+ function pairedMotion(updates,w,h,data,time){
    const motions=new Map()
    const pair=[...updates].map(([id,p])=>{
      const ref=anchors.get(id),prior=lastPair?.get(id)||ref
      const zoom=Math.sqrt((p.w*p.h)/(ref.w*ref.h))
      const angle=p.roll-(ref.roll||0)
-     return {id,p,ref,zoom,angle,travel:Math.hypot((prior.x-p.x)*w,(prior.y-p.y)*h)}
+     return {id,p,prior,ref,zoom,angle,travel:Math.hypot((prior.x-p.x)*w,(prior.y-p.y)*h)}
    }).sort((a,b)=>a.travel-b.travel)
-   lastPair=new Map(updates)
    const [a,b]=pair
    if(!Number.isFinite(a.zoom+b.zoom)||Math.abs(a.zoom-b.zoom)>.16)return motions
+   if(Math.abs(a.angle-b.angle)>.14)return motions
    const zoom=(a.zoom+b.zoom)/2,angle=(a.angle+b.angle)/2
    const c=Math.cos(angle)/zoom,s=Math.sin(angle)/zoom
    const x=(b.p.x-a.p.x)*w,y=(b.p.y-a.p.y)*h
@@ -40,9 +41,12 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
    const base=offsets[a.id]||[0,0],old=offsets[b.id]||[0,0]
    const u=dx+base[0]/scale[0],v=dy+base[1]/scale[1]
    const threshold=Math.max(4,.045*Math.min(a.ref.w*w,a.ref.h*h,b.ref.w*w,b.ref.h*h))
-   if(Math.hypot((u-old[0]/scale[0])*w,(v-old[1]/scale[1])*h)>threshold){
-     motions.set(b.id,Math.hypot(u*w,v*h)<threshold?[0,0]:[u,v])
-   }
+   const changed=Math.hypot((u-old[0]/scale[0])*w,(v-old[1]/scale[1])*h)>threshold
+   const fixed=reference(pair,data,w,h,time,changed)
+   lastPair=new Map(updates)
+   if(fixed===undefined)return motions
+   const [id,tx,ty]=fixed===a.id?[b.id,u,v]:[a.id,old[0]/scale[0]-dx,old[1]/scale[1]-dy]
+   motions.set(id,Math.hypot(tx*w,ty*h)<threshold?[0,0]:[tx,ty])
    return motions
  }
  const ratios=new Map(initial.map(p=>[p.id,p.aspect]))
@@ -78,7 +82,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
      tiles=arrange(group,rotatedPins(initial,group,anchors),layout,kind,gap).tiles
      calibrate();dirty=true
    }
-   const updates=edges?followEdges(data,w,h,tracks,group):detectBeacons(data,w,h,group,measurement)
+   const updates=edges?followEdges(data,w,h,tracks,group,measurement):detectBeacons(data,w,h,group,measurement)
    // During the countdown the participant canvas already has its final
    // size. Resolve the whole layout from ONE such frame, before playback.
    if((resized || (!refined && untilStart>520 && untilStart<1500)) && gap==='auto' && kind==='fireworks' &&
@@ -88,7 +92,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
        for(const [id,p] of updates)anchors.set(id,{...p})
        initial=group.map(p=>({...p}))
        relative=stableMap(anchors)
-       lastPair=undefined;offsets={};tiles=box.tiles
+       lastPair=undefined;reference=cameraReference();offsets={};tiles=box.tiles
        calibrate();dirty=true;refined=true
      }
    }
@@ -99,7 +103,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
      const id=b.id,p=tracks.get(id),m=updates.get(id)
      if(!visible.has(id))continue
      if(!m){
-       if(++p.miss>=3)held.add(id)
+       if(++p.miss>=1)held.add(id)
        p.proposal=null
        continue
      }
@@ -120,9 +124,9 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
    const paired=anchors.size===2&&updates.size===2&&[...updates.values()].every(p=>p.rim)
    let relativeMoves=new Map()
    if(!locked && (untilStart<=0||refined)){
-     relativeMoves=paired?pairedMotion(updates,w,h):relative(updates,w,h,data)
+     relativeMoves=paired?pairedMotion(updates,w,h,data,time):relative(updates,w,h,data)
    }
-   if(locked)lastPair=undefined
+   if(locked && lastPair){lastPair=undefined;reference=cameraReference()}
    // With two phones a simultaneous camera pan and a display sliding
    // break the usual two-reference fit. Recover the relative separation
    // using the display closest to its predicted position as the anchor.

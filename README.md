@@ -59,6 +59,10 @@ For two staggered landscape screens, put one above the other. With the camera on
 
 **Track illuminated edges** is enabled by default for camera-assisted Fireworks with up to four displays. Each screen draws a narrow coloured outline. The conductor measures it again during the countdown and follows its angle and position through the show. Grey dotted boxes are saved positions, green boxes show a current match, and an amber dashed box marks an uncertain or missing display. Switch off illuminated edges for a borderless show. Corner dots take precedence if enabled.
 
+For a movement test, refresh the conductor and rejoin from the new QR code. Check for **Display 21** on each phone, then pair the camera with its own QR. The conductor names any display that still needs a refresh. With illuminated edges enabled, an unreadable edge holds the last reliable view. The dashed box disappears after another miss, and the status identifies the missing phone. Keep all four sides visible to resume tracking.
+
+The camera phone measures the coloured edges before JPEG compression and includes the rectangles in the encrypted preview. If a measurement is missing, the conductor checks the preview for the same colour. For two screens, the tracker compares background features outside the phones to help distinguish a pan from a slide. A blank table provides fewer reference points. The display limits how fast its crop can move when a lost edge returns.
+
 For a fixed installation, enable **Tabletop lock**. Leave it off to slide one display through the scene. The next rockets use the updated screen positions. Keep both screens in view. A large occlusion or simultaneous movement of the camera and both phones can still make the movement ambiguous. Replay after rotating a device or rearranging the rows.
 
 On iPhone, open the participant link in Safari, choose **Share → Add to Home Screen**, turn on **Open as Web App** if offered, then launch from the icon and enter the room code. This gives a standalone display on supported devices. Regular tabs may retain browser bars. The app measures the visible viewport and hides its volume controls during the show.
