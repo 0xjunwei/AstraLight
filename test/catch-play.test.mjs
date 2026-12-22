@@ -236,7 +236,7 @@ test('Pip moves between all three laptops and losing sight cancels capture',()=>
  let q=pursuitStart()
  const left={x:.12,y:.43},right={x:.9,y:.35}
  for(let i=0;i<8;i++)q=pursue(q,left,.1,7,5)
- assert.ok(q.lock>0&&q.lock<1)
+ assert.equal(q.lock,1);assert.equal(q.x,left.x);assert.equal(q.y,left.y)
  const lost=pursue(q,null,.15,8,5)
  assert.equal(lost.lock,0);assert.equal(lost.x,q.x)
  q=pursue(q,right,.18,10,5)

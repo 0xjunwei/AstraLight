@@ -13,9 +13,9 @@ const liveFor=4*60*60*1000
 const windowMs=5500
 // The existing client capability integer reserves -1 for legacy phones.
 // Keep bit 0 for piano readiness and expose the edge protocol separately.
-const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16,verticalClient=32,chaseClient=64
+const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16,verticalClient=32,chaseClient=64,handsetClient=128
 function clientCapabilities(value:number){
-  return {chaseReady:value>=0&&!!(value&chaseClient),verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
+  return {isHandset:value>=0&&(value&chaseClient)?!!(value&handsetClient):undefined,chaseReady:value>=0&&!!(value&chaseClient),verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
     filmReady:value>=0&&(value&filmClient)?!!(value&filmBuffered):undefined}
 }
 
@@ -193,7 +193,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     if(typeof host!=='string'||!/^[0-9a-f]{48}$/.test(host))return denied()
     if(!Number.isSafeInteger(rev)||!Number.isSafeInteger(seq)||seq<1||
        ![x,y,u,v,lock].every(a=>Number.isFinite(a)&&a>=0&&a<=1)||
-       typeof live!=='boolean'||typeof finish!=='boolean'||finish&&(!live||lock<1))return fail('Invalid chase state.')
+       typeof live!=='boolean'||typeof finish!=='boolean'||finish&&(!live||lock<1||x!==u||y!==v))return fail('Invalid chase state.')
     // Freeze the ending on the first catch. Out-of-order tracking packets
     // cannot restart the video, replace the thief or survive a blackout.
     const state=JSON.stringify({seq,x,y,u,v,lock,live,at:now,finish:finish?now+1100:0})
@@ -270,7 +270,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const catching=body.catchReady===true?catchClient|(body.chaseReady===true?chaseClient:0)|(body.verticalReady===true?verticalClient:0):0
+    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===29?chaseClient|(body.isHandset===true?handsetClient:0):0)|(body.verticalReady===true?verticalClient:0):0
     const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){

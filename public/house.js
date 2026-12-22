@@ -154,7 +154,7 @@ export function drawHouse(ctx,width,height,id,ms=0){
 // require perfect rectangles or identical exposure across the room.
 function hue(r,g,b){
   const hi=max(r,g,b),lo=min(r,g,b),d=hi-lo
-  if(hi<90||d<43||d<hi*.26)return 0
+  if(hi<78||d<35||d<hi*.17)return 0
   if(g===lo&&r-g>.42*d&&b-g>.34*d)return 1
   if(r===lo&&g-r>.54*d&&b-r>.59*d)return 2
   if(g===hi&&g-b>.39*d&&g-r>.41*d)return 3
@@ -165,7 +165,7 @@ function endpoints(raw,w,h){
   const n=w*h,mask=new Uint8Array(n),queue=new Int32Array(n),ends=[[],[]]
   for(let i=0,k=0;i<n;i++,k+=4){
     const v=hue(raw[k],raw[k+1],raw[k+2])
-    if((v===1||v===2)&&max(raw[k],raw[k+1],raw[k+2])>=117)mask[i]=v
+    if((v===1||v===2)&&max(raw[k],raw[k+1],raw[k+2])>=100)mask[i]=v
   }
   for(let i=0;i<n;i++){
     if(!mask[i])continue
@@ -182,7 +182,7 @@ function endpoints(raw,w,h){
       }
     }
     const cw=x1-x0+1,ch=y1-y0+1
-    if(size<5||cw<2||ch<2||size<cw*ch*.37||cw>ch*2.9||ch>cw*3||cw>w*.15)continue
+    if(size<4||cw<2||ch<2||size<cw*ch*.37||cw>ch*2.9||ch>cw*3||cw>w*.15)continue
     ends[v-1].push({x:sx/size+.5,y:sy/size+.5,cw,ch})
   }
   return ends.map(list=>list.sort((a,b)=>b.cw-a.cw).slice(0,160))
@@ -195,38 +195,44 @@ export function detectHouses(raw,w,h,ids){
   const picks=[],digits=new Int8Array(10)
   for(const a of starts)for(const b of ends){
     const dx=b.x-a.x,dy=b.y-a.y,step=Math.hypot(dx,dy)/9
-    if(step<4||Math.abs(dy)>Math.abs(dx)*.41||
+    if(step<3.1||Math.abs(dy)>Math.abs(dx)*.6||
        min(a.cw,b.cw)<step*.3||max(a.cw,b.cw)>step*1.76||
        min(a.ch,b.ch)<step*.23||max(a.ch,b.ch)>step*2.04)continue
+    // A reflection can bleach a narrow band through the lights. Retry a
+    // parallel line above and below only when the centre didn't decode.
+    const margin=min(a.ch,b.ch,step)*.26
     let best
-    for(const bend of [0,-.028,.028,-.056,.056]){
-      let read=0,contrast=0
-      for(let i=0;i<10;i++){
-        const q=i/9,u=q+4*q*(1-q)*bend,x=a.x+dx*u,y=a.y+dy*u
-        let r=0,g=0,bl=0
-        for(let j=-1;j<=1;j++){
-          const off=4*(Math.floor(x+j*dx*.014)+w*Math.floor(y+j*dy*.014))
-          r+=raw[off];g+=raw[off+1];bl+=raw[off+2]
+    scan: for(const shift of margin>=1.3?[0,-margin,margin]:[0]){
+      for(const bend of [0,-.028,.028,-.056,.056]){
+        let read=0,contrast=0
+        for(let i=0;i<10;i++){
+          const q=i/9,u=q+4*q*(1-q)*bend,x=a.x+dx*u-shift*dy/(9*step),y=a.y+dy*u+shift*dx/(9*step)
+          let r=0,g=0,bl=0
+          for(let j=-1;j<=1;j++){
+            const off=4*(Math.floor(x+j*dx*.014)+w*Math.floor(y+j*dy*.014))
+            r+=raw[off];g+=raw[off+1];bl+=raw[off+2]
+          }
+          const digit=hue(r/3,g/3,bl/3)-1
+          digits[i]=digit
+          if(digit>=0)read++
+          if(i<9){
+            const k=4*(Math.floor(x+dx/18)+w*Math.floor(y+dy/18))
+            if(max(r,g,bl)/3>max(raw[k],raw[k+1],raw[k+2])+19)contrast++
+          }
         }
-        const digit=hue(r/3,g/3,bl/3)-1
-        digits[i]=digit
-        if(digit>=0)read++
-        if(i<9){
-          const k=4*(Math.floor(x+dx/18)+w*Math.floor(y+dy/18))
-          if(max(r,g,bl)/3>max(raw[k],raw[k+1],raw[k+2])+19)contrast++
+        if(read<8||contrast<2)continue
+        // End lights on a few cabins run from cyan to magenta.
+        if(dx<0)digits.reverse()
+        for(const id of valid){
+          const word=words[id-1].w
+          let errors=10-read
+          for(let i=0;i<10&&errors<=2;i++)if(digits[i]>=0&&digits[i]!==word[i])errors+=2
+          const score=.93+.007*contrast-.08*errors-.3*Math.abs(bend)
+          if(errors<=2&&(!best||score>best.confidence))best={id,confidence:score}
         }
+        if(best?.confidence>.95)break scan
       }
-      if(read<8||contrast<2)continue
-      // End lights on a few cabins run from cyan to magenta.
-      if(dx<0)digits.reverse()
-      for(const id of valid){
-        const word=words[id-1].w
-        let errors=10-read
-        for(let i=0;i<10&&errors<=2;i++)if(digits[i]>=0&&digits[i]!==word[i])errors+=2
-        const score=.93+.007*contrast-.08*errors-.3*Math.abs(bend)
-        if(errors<=2&&(!best||score>best.confidence))best={id,confidence:score}
-      }
-      if(best?.confidence>.95)break
+      if(best)break
     }
     if(best)picks.push({...best,a,b,step})
   }

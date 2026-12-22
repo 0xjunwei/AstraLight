@@ -4,10 +4,24 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AstraLight · One room, many lights</title>
 <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/home.css">
+<style>.replay{background:transparent;border:0;color:#87e7df;padding:.4rem;font-size:.9rem;min-height:44px}
+#opening{background:#060914;color:white;border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none}
+#opening::backdrop{background:#060914}
+#opening video{display:block;width:100%;height:100%;object-fit:contain}
+.filmActions{position:absolute;left:5%;right:5%;bottom:max(5%,env(safe-area-inset-bottom));display:flex;justify-content:space-between;gap:.4rem}
+.filmActions button{font-size:.95rem;min-height:44px;padding:.6rem 1rem;border-radius:99px;background:#071125e6;border-color:#ffffff55}
+.filmActions button:last-child{background:#ffdc83;color:#091326}</style>
 </head>
 <body><main>
 <header><div class="brand"><img src="/favicon.svg" width="44" height="44" alt="">AstraLights</div>
-<span class="tag">✦ &nbsp; Live light shows</span></header>
+<button class="replay" id="replay">▶ Replay intro</button>
+ <dialog id="opening" aria-label="Christmas Conductor">
+ <video muted playsinline preload="none" aria-label="Christmas Conductor by Tibo, Please!"></video>
+ <div class="filmActions">
+ <button id="sound">Enable sound</button>
+ <button id="skip">Skip intro →</button>
+ </div>
+ </dialog></header>
 <section>
 <div class="intro">
 <h1>One room.<br><em>Many lights.</em></h1>
@@ -57,5 +71,45 @@ document.querySelector('form').onsubmit=e=>{
  if(input.value.length===6)location.assign('/join.html?room='+encodeURIComponent(input.value))
  else error.textContent='Enter all six characters of the room code.'
 }
+const opening=document.querySelector('#opening')
+ const film=opening.querySelector('video')
+ const replay=document.querySelector('#replay')
+ const sound=opening.querySelector('#sound')
+ const skip=opening.querySelector('#skip')
+ let timeout=0,run=0
+ function close(){opening.close()}
+ function stop(){
+   run++
+   clearTimeout(timeout)
+   film.pause()
+   film.removeAttribute('src')
+   film.load()
+ }
+ function play(){
+   if(!opening.showModal||opening.open)return
+   const current=++run
+   opening.showModal()
+   skip.focus()
+   film.muted=true
+   sound.textContent='Enable sound'
+   film.src='/intro.mp4'
+   timeout=window.setTimeout(close,6000)
+   film.play().then(()=>{if(run===current)clearTimeout(timeout)}).catch(()=>{if(run===current)close()})
+ }
+ sound.onclick=()=>{
+   film.muted=!film.muted
+   sound.textContent=film.muted?'Enable sound':'Mute'
+ }
+ opening.onclose=stop
+ skip.onclick=film.onended=film.onerror=close
+ replay.onclick=play
+ const initial=window.setTimeout(()=>{
+ try{
+   if(!sessionStorage.getItem('al-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+     sessionStorage.setItem('al-intro','1')
+     play()
+   }
+ }catch{}
+ },0)
 </script>
 </body></html>

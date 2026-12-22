@@ -64,6 +64,11 @@ video{object-fit:fill}
 input{accent-color:var(--gold)}
 dialog{color:var(--text);width:min(500px,94vw);box-shadow:0 36px 100px #000a}
 dialog::backdrop{background:#030916ce}
+#credits{width:100%;height:100%;max-width:none;max-height:none;padding:0;background:#02040a;border:0;border-radius:0}
+#credits::backdrop{background:#02040a}
+#creditsFilm{object-fit:contain}
+#skipCredits{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));border-radius:99px;background:#071125db;color:white;border-color:#ffffff55}
+#playCredits{margin-top:10px;color:var(--gold)}
 dialog p,dialog canvas,dialog .row{margin:12px 0}
 dialog canvas{width:100%;max-height:45vh;object-fit:contain}#audit{max-height:94vh}#maps{max-height:none}
 #bigqr{max-width:min(65vh,100%);margin:14px auto;border-radius:14px;overflow:hidden}
@@ -183,7 +188,7 @@ select option{background:#101c37;color:#f6f9ff}
 @media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 <link rel="stylesheet" href="/director.css?v=23">
-<link rel="stylesheet" href="/sleigh.css?v=28">
+<link rel="stylesheet" href="/sleigh.css?v=29">
 </head>
 <body>
 <main>
@@ -234,6 +239,7 @@ select option{background:#101c37;color:#f6f9ff}
 <strong id="stageScore"></strong>
 <button id="nextHouse">Call Santa</button>
 <button id="backToDesk">Back to desk</button>
+<button id="stageCredits" type="button">End &amp; play credits</button>
 </div>
 <div id="playHouse"><canvas id="modelHouse"></canvas>
 <button id="modelTap" hidden><span>Drop gift</span></button></div>
@@ -278,6 +284,7 @@ select option{background:#101c37;color:#f6f9ff}
 <div id="visits" hidden>
 <div id="gameLine" role="status"></div>
 <div id="homes"></div>
+<button id="playCredits" type="button">End &amp; play credits</button>
 </div>
 <div class="row gameActions">
 <button id="launchGame" class="gold">Start game</button>
@@ -416,7 +423,11 @@ select option{background:#101c37;color:#f6f9ff}
 <p id="err" role="status"></p>
 <button class="gold" id="submit" disabled>Trace line</button>
 </dialog>
+<dialog id="credits" aria-label="Christmas Conductor credits">
+<video id="creditsFilm" playsinline controls preload="none" aria-label="Christmas Conductor by Tibo, Please!"></video>
+<button type="button" id="skipCredits" autofocus>Skip credits →</button>
+</dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=28"></script>
+<script type="module" src="/host.js?v=29"></script>
 </body></html>

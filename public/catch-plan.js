@@ -1,6 +1,3 @@
-// Only the laptops make up the wall. A new arrival becomes a house without
-// changing the flight across the stage. Portrait and landscape are defaults,
-// not restrictions: any joined device can take either role.
 export const idleGame=()=>({visitAt:0,releaseAt:0,target:0,side:1,score:0})
 export const isFlying=(g,t)=>!g.visitAt || (!!g.releaseAt&&t>=g.releaseAt+4200)
 export const canDrop=(g,t)=>!!g.visitAt&&!g.releaseAt&&t>=g.visitAt+3000
@@ -15,9 +12,32 @@ export function newerGame(previous,next){
  return next
 }
 export function defaultStage(phones,pins){
- const list=phones.filter(p=>p.catchReady&&p.aspect>1100)
+ // Older displays send no device flag. Keep their orientation fallback.
+ const list=phones.filter(p=>p.catchReady&&(p.isHandset==null?p.aspect>1100:!p.isHandset))
  if(list.every(p=>pins.has(p.id)))list.sort((a,b)=>pins.get(a.id).x-pins.get(b.id).x)
  return list.slice(0,6).map(p=>p.id)
+}
+// Manual stage order survives room polls. New arrivals and rejoining
+// devices get their own automatic roles, not a previous guest's override.
+export function stagePicker(){
+ let selected=[],known=new Map()
+ function order(group,pins){
+   if(!known.size)return defaultStage(group,pins)
+   const live=new Map(group.map(p=>[p.id,p.isHandset]))
+   for(const [id,phone] of known)if(!live.has(id)||live.get(id)!==phone)known.delete(id)
+   selected=selected.filter(id=>known.has(id))
+   const newcomers=group.filter(p=>!known.has(p.id))
+   return [...selected,...defaultStage(newcomers,pins)].slice(0,6)
+ }
+ return {order,
+   toggle(id,group,pins){
+     const current=order(group,pins)
+     if(!group.some(p=>p.id===id)||(!current.includes(id)&&current.length>=6))return
+     selected=current.includes(id)?current.filter(n=>n!==id):[...current,id]
+     known=new Map(group.map(p=>[p.id,p.isHandset]))
+   },
+   reset(){known.clear();selected=[]}
+ }
 }
 export function catchPlan(phones,pins,stage,bells){
  const players=phones.filter(p=>p.catchReady)

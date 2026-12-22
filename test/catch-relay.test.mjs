@@ -227,7 +227,8 @@ test('the chase owns a single thief, rejects stale packets, and schedules one en
  assert.equal((await post({})).ok,false)
  assert.equal((await call('visit',{...owner,rev,id:3,side:1})).ok,false)
  advance(1000)
- const win=await post({seq:2,lock:1,finish:true})
+ await call('pursuit',{...pt,seq:2,lock:1,finish:true},400)
+ const win=await post({seq:2,lock:1,finish:true,x:pt.u,y:pt.v})
  assert.equal(win.game.chase.finish,Date.now()+1100)
  assert.equal((await post({seq:3})).ok,false)
  for(const id of [1,2,3]){
