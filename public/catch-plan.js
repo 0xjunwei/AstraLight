@@ -131,17 +131,19 @@ export function visitRoute(point,geometry,mode='auto'){
  return best||horizontal
 }
 
-// A pair of fresh camera frames confirms a window pattern. A delivered
-// house must leave the frame before it can call Santa again.
+// A pair of fresh camera frames confirms the windows after each delivery.
 export function houseTracker(){
  let last=new Map()
- const used=new Map()
+ const used=new Map(),served=new Map()
  return {
-   mark(id,t){used.set(id,t)},
+   mark(id,t){used.set(id,t);served.set(id,t)},
    observe(found,t,geometry,game,mode){
-     // During the delivery the gift covers the lights. Only an absence
-     // after the house reappears can count as lowering that phone.
-     if(game?.target&&(!game.releaseAt||t<game.releaseAt+6100))used.set(game.target,t)
+     // A completed delivery re-arms a stationary house once the gift
+     // has cleared. A manual recall must not immediately summon Santa.
+     if(game?.target){
+       if(!game.releaseAt||t<game.releaseAt+6100)used.set(game.target,t)
+       else if(!game.recalled)used.delete(game.target)
+     }
      const visits=[]
      for(const [id,seen] of used){
        if(found.has(id))used.set(id,t)
@@ -149,11 +151,13 @@ export function houseTracker(){
      }
      for(const [id,p] of found){
        const q=last.get(id)
+       if(id===game?.target&&game.releaseAt&&q?.time<game.releaseAt+6100)continue
        if(used.has(id)||!q||t-q.time>1600||Math.hypot(p.x-q.x,p.y-q.y)>Math.max(.06,p.w))continue
        visits.push({id,...visitRoute(p,geometry,mode)})
      }
      last=new Map([...found].map(([id,p])=>[id,{...p,time:t}]))
-     return visits.sort((a,b)=>a.distance-b.distance||a.id-b.id)
+     // Let waiting houses take a turn before visiting the same phone again.
+     return visits.sort((a,b)=>(served.get(a.id)??-1)-(served.get(b.id)??-1)||a.distance-b.distance||a.id-b.id)
    }
  }
 }

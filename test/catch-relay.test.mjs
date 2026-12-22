@@ -229,7 +229,7 @@ test('the chase owns a single thief, rejects stale packets, and schedules one en
  advance(1000)
  await call('pursuit',{...pt,seq:2,lock:1,finish:true},400)
  const win=await post({seq:2,lock:1,finish:true,x:pt.u,y:pt.v})
- assert.equal(win.game.chase.finish,Date.now()+1100)
+ assert.equal(win.game.chase.finish,Date.now()+300)
  assert.equal((await post({seq:3})).ok,false)
  for(const id of [1,2,3]){
    const data=await call('poll',phone(id))
@@ -255,4 +255,44 @@ test('A stray gold identification cue cannot replace a chase, but blackout relea
  await call('paint',{...owner,cues:{},delay:0})
  await call('paint',gold)
  assert.equal((await call('poll',phone(1))).cue.steps[0].color,'#ffce54')
+})
+
+test('only a current stage may acknowledge fresh on-tile chase contact',async t=>{
+ const {call,owner,phone,advance}=await setup(t)
+ const roles={1:step('stage',{chase:true,w:.5,h:.8,y:.1}),2:step('stage',{chase:true,x:.5,w:.5}),3:step('house',{chase:true})}
+ const {rev}=await call('paint',{...owner,cues:roles,delay:0})
+ let seq=0
+ const post=()=>call('pursuit',{...owner,rev,seq:++seq,x:.3,y:.2,u:.3,v:.2,lock:.99,live:true,finish:false})
+ const frame=await post()
+ const ack={seq:1,x:.3,y:.2,at:Date.now()}
+ const report=(id,change={},seen=rev)=>call('poll',{...phone(id),seen,contact:{...ack,...change}})
+ assert.equal(frame.contact,undefined)
+ await report(3)
+ await report(2)
+ await report(1,{y:.95})
+ await report(1,{x:.506})
+ await report(1,{},rev-1)
+ await report(1,{seq:2})
+ await report(1,{at:Date.now()+1})
+ await report(1,{at:Date.now()-701})
+ assert.equal((await post()).contact,undefined)
+ const participant=await report(1)
+ assert.equal(participant.cue,undefined)
+ assert.equal(participant.contact,undefined)
+ const accepted=await post()
+ assert.deepEqual(accepted.contact,{...ack,id:1})
+ assert.equal(accepted.game.contact,undefined)
+ advance(15)
+ await report(1,{x:.504,seq:3,at:Date.now()})
+ assert.equal((await post()).contact.x,.504)
+ advance(701)
+ assert.equal((await post()).contact,undefined)
+})
+
+test('only chase version 33 advertises rendered contact support',async t=>{
+ const {call,owner,phone}=await setup(t)
+ for(const id of [1,2])await call('poll',{...phone(id),chaseReady:true,chaseVersion:id===1?31:33})
+ const status=await call('status',owner)
+ assert.equal(status.phones.find(p=>p.id===1).chaseReady,false)
+ assert.equal(status.phones.find(p=>p.id===2).chaseReady,true)
 })

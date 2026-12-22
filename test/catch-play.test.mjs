@@ -83,7 +83,7 @@ test('late replies cannot undo a release or replace a newer visit',()=>{
 })
 const edges=stageGeometry([],new Map(),{})
 const phone=(x=.9)=>new Map([[4,{x,y:.5,w:.07}]])
-test('a house needs two fresh nearby frames, then must disappear to re-arm',()=>{
+test('a house requires two fresh nearby frames and a pending visit blocks repeats',()=>{
   const tracker=houseTracker()
   const read=(t,found)=>tracker.observe(found,t,edges).map(({id,side})=>[id,side])
   assert.deepEqual(read(0,phone(.1)),[])
@@ -99,13 +99,14 @@ test('a house needs two fresh nearby frames, then must disappear to re-arm',()=>
   assert.deepEqual(read(6100,phone(.1)),[])
   assert.deepEqual(read(6300,phone(.1)),[[4,-1]])
 })
-test('a six-second gift overlay does not re-arm a stationary house',()=>{
+test('a stationary house can call Santa again once the gift has cleared',()=>{
   const tracker=houseTracker()
   const game={...idleGame(),target:4,visitAt:1000,releaseAt:5000,score:1}
   tracker.mark(4,1000)
   const read=(after,found)=>tracker.observe(found,game.releaseAt+after,edges,game)
   for(let t=0;t<=6000;t+=200)read(t,new Map())
-  for(const t of [6150,6400,7100,7900])assert.deepEqual(read(t,phone()),[])
+  assert.deepEqual(read(6150,phone()),[])
+  assert.equal(read(6400,phone())[0]?.id,4)
   read(9900,new Map())
   assert.deepEqual(read(10000,phone()),[])
   assert.equal(read(10200,phone())[0]?.id,4)
@@ -243,4 +244,17 @@ test('Pip moves between all three laptops and losing sight cancels capture',()=>
  assert.equal(q.lock,0)
  for(let i=0;i<65;i++)q=pursue(q,right,.1,10,5)
  assert.equal(q.lock,1)
+})
+
+test('a visible house waits for its turn before a repeat, and recall does not restart a visit',()=>{
+ const tracker=houseTracker()
+ const homes=new Map([[4,{x:.84,y:.5,w:.07}],[5,{x:.4,y:.5,w:.07}]])
+ tracker.mark(4,1000)
+ const g={...idleGame(),target:4,visitAt:1200,releaseAt:5200}
+ tracker.observe(homes,11400,edges,g)
+ assert.deepEqual(tracker.observe(homes,11600,edges,g).map(p=>p.id),[5,4])
+ tracker.mark(5,12000)
+ const recall={...g,target:5,visitAt:13000,releaseAt:16500,recalled:true}
+ tracker.observe(homes,22800,edges,recall)
+ assert.deepEqual(tracker.observe(homes,23000,edges,recall).map(p=>p.id),[4])
 })

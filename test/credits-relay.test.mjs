@@ -51,6 +51,7 @@ test('A valid chase finish schedules credits for the stage, thief and late arriv
   assert.ok(!(await call('status',owner)).game.creditsAt)
   const win=await call('pursuit',{...finish,x:frame.u,y:frame.v})
   assert.equal(win.ok,true)
+  assert.equal(win.game.chase.finish,Date.now()+300)
   const when=win.game.chase.finish+900
   assert.equal(win.game.creditsAt,when)
   advance(300)
@@ -63,7 +64,7 @@ test('A valid chase finish schedules credits for the stage, thief and late arriv
   assert.equal((await call('join',phone(4))).game.creditsAt,when)
 })
 
-test('Classic needs a gift for each live house, even if one received two gifts',async t=>{
+test('Classic continues after all houses receive gifts and only the host starts credits',async t=>{
   const {call,owner,hostAction,phone,poll,advance,deliver}=await setup(t)
   const first=await deliver(2)
   assert.ok(!first.creditsAt)
@@ -72,8 +73,14 @@ test('Classic needs a gift for each live house, even if one received two gifts',
   assert.ok(!repeat.creditsAt)
   advance(5050)
   const last=await deliver(3)
-  const when=last.releaseAt+3500
-  assert.equal(last.creditsAt,when)
+  assert.ok(!last.creditsAt)
+  advance(5050)
+  const again=await deliver(3)
+  assert.equal(again.score,4)
+  assert.ok(!again.creditsAt)
+  for(const id of [1,2,3])assert.ok(!(await poll(id)).game.creditsAt)
+  const when=(await call('credits',hostAction)).game.creditsAt
+  assert.ok(when>Date.now())
   for(const id of [1,2,3])assert.equal((await poll(id)).game.creditsAt,when)
   assert.equal((await call('status',owner)).game.creditsAt,when)
   advance(200)
@@ -81,13 +88,14 @@ test('Classic needs a gift for each live house, even if one received two gifts',
   assert.equal((await call('join',phone(4))).game.creditsAt,when)
 })
 
-test('A sleeping house does not block Classic credits',async t=>{
+test('Classic with only one active house remains open after release',async t=>{
   const {call,hostAction,phone,advance,rev}=await setup(t)
   await call('sleep',phone(3))
   const {game:{visitAt}}=await call('visit',{...hostAction,id:2,side:1})
   advance(3900)
   const {game}=await call('release',{...phone(2),rev,visitAt})
-  assert.equal(game.creditsAt,game.releaseAt+3500)
+  assert.equal(game.score,1)
+  assert.equal(game.creditsAt,undefined)
 })
 
 test('Only the current host can schedule credits. Blackout and new games reject old requests.',async t=>{

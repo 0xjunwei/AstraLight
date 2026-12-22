@@ -213,7 +213,11 @@ export function drawStage(ctx,width,height,scene,ms,game){
       }
       ctx.restore()
     }
-    if(scale>.015)drawSanta(ctx,sx,sy,min(690,.64*W)*sat(scale),dir??1,ms,0,true)
+    if(scale>.015){
+      // Track the rider's face, rather than the middle of the reindeer team.
+      const width=min(690,.64*W)*sat(scale),side=(dir??1)<0?-1:1
+      drawSanta(ctx,sx+side*.18*width,sy+.083*width,width,side,ms,0,true)
+    }
     ctx.restore();return
   }
   const p=stagePose(scene,ms,game)

@@ -149,7 +149,7 @@
         <p id="steps"></p>
       </details>
       <a id="another" href="/join.html?display=1">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 31</small>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 33</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -177,7 +177,7 @@
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {playChase} from './chase.js?v=31';
+    import {playChase} from './chase.js?v=33';
     import {playCatch} from './catch-play.js?v=31';
     import {newerGame,idleGame} from './catch-plan.js?v=31';
     import {animateScene} from './scene.js?v=21';
@@ -547,6 +547,7 @@
         const rev=s.rev,clock=()=>Date.now()+s.offset;
         rewind();$('testBell').hidden=true;
         s.stopScene=(scene.chase?playChase:playCatch)({canvas:$('scene'),scene,id:s.id,start:s.start,now:clock,
+          onContact:point=>{if(active===s&&s.rev===rev)s.contact=point},
           game:()=>s.game,button:scene.role==='house'?$('catchTap'):null,
           arrive:visitAt=>{
             if(active!==s||rev!==s.rev||document.hidden||s.offline||s.pulsedAt===visitAt)return;
@@ -635,7 +636,7 @@
       $('status').textContent = '#' + s.id;
       if (data.rev !== s.rev || !s.cue) {
         stopShow(s,!!data.game?.creditsAt);
-        s.creditsDone=false;s.creditsAt=0;
+        s.creditsDone=false;s.creditsAt=0;s.contact=null;
         s.rev = data.rev;
         s.game=idleGame();
         s.cue = data.cue;
@@ -694,8 +695,11 @@
     }
 
     function relay(act, s, options = {}, fields = {}) {
-      const body = {...fields, act, room, token:s.token, catchReady:true, verticalReady:true, chaseReady:true, chaseVersion:31, isHandset, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
-      if (act === 'poll') body.seen = s.rev;
+      const body = {...fields, act, room, token:s.token, catchReady:true, verticalReady:true, chaseReady:true, chaseVersion:33, isHandset, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+      if (act === 'poll'){
+        body.seen=s.rev;
+        if(s.contact&&Date.now()+s.offset-s.contact.at<200)body.contact=s.contact;
+      }
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify(body), ...options

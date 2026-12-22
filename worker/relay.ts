@@ -209,15 +209,18 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
        typeof live!=='boolean'||typeof finish!=='boolean'||finish&&(!live||lock<1||x!==u||y!==v))return fail('Invalid chase state.')
     // Freeze the ending on the first catch. Out-of-order tracking packets
     // cannot restart the video, replace the thief or survive a blackout.
-    const state=JSON.stringify({seq,x,y,u,v,lock,live,at:now,finish:finish?now+1100:0})
+    const state=JSON.stringify({seq,x,y,u,v,lock,live,at:now,finish:finish?now+300:0})
     const row=await db.prepare(`UPDATE rooms SET drift=CASE WHEN ?7>0
        THEN json_set(drift,'$.game.chase',json(?1),'$.game.creditsAt',?7)
        ELSE json_set(drift,'$.game.chase',json(?1)) END
      WHERE code=?2 AND owner=?3 AND rev=?4 AND expires>?5
      AND json_extract(drift,'$.game.creditsAt') IS NULL
      AND json_extract(drift,'$.game.chase.seq')<?6 AND json_extract(drift,'$.game.chase.finish')=0
-     RETURNING json_extract(drift,'$.game') AS game`).bind(state,room,host,rev,now,seq,finish?now+2000:0).first<{game:string}>()
-    return respond(row?{ok:true,game:JSON.parse(row.game)}:{ok:false})
+     RETURNING json_extract(drift,'$.game') AS game,json_extract(drift,'$.contact') AS contact`)
+      .bind(state,room,host,rev,now,seq,finish?now+1200:0).first<{game:string,contact:string|null}>()
+    if(!row)return respond({ok:false})
+    const contact=row.contact?JSON.parse(row.contact):null
+    return respond({ok:true,game:JSON.parse(row.game),contact:contact&&now-contact.at<=700?contact:undefined})
   }
   if(act==='visit'||act==='release'||act==='recall'){
     const {rev,id,side,visitAt}=body
@@ -264,14 +267,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     if(now-visitAt<3000)return respond({ok:false})
     // Answer duplicate taps with the original release time and score.
     return result(await db.prepare(`UPDATE rooms SET drift=CASE WHEN json_extract(drift,'$.game.releaseAt')=0
-        THEN json_set(
-          CASE WHEN NOT EXISTS(
-            SELECT 1 FROM phones p WHERE p.room=rooms.code AND p.touched>?8
-            AND p.id!=json_extract(rooms.drift,'$.game.target')
-            AND COALESCE(json_extract(rooms.cues,'$."' || p.id || '"[0].scene.role'),'house')='house'
-            AND json_extract(rooms.drift,'$.delivered."' || p.id || '"') IS NULL
-          ) THEN json_set(drift,'$.game.creditsAt',?1+3500) ELSE drift END,
-          '$.delivered."' || CAST(json_extract(drift,'$.game.target') AS INTEGER) || '"',1,
+        THEN json_set(drift,
           '$.game.releaseAt',?1,'$.game.score',json_extract(drift,'$.game.score')+1)
         ELSE drift END
       WHERE code=?2 AND rev=?3 AND expires>?4
@@ -295,7 +291,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===31?chaseClient:0)|(body.isHandset===true?handsetClient:0)|(body.verticalReady===true?verticalClient:0):0
+    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===33?chaseClient:0)|(body.isHandset===true?handsetClient:0)|(body.verticalReady===true?verticalClient:0):0
     const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
@@ -313,10 +309,10 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const seen=act==='poll'&&Number.isSafeInteger(body.seen)?body.seen:-1
     const row=await db.prepare(`SELECT p.id,p.touched,p.seen,p.sound,p.aspect,p.piano,p.notes,r.rev,r.starts,json_extract(r.drift,'$.filmUntil') AS filmUntil,
-      CASE WHEN r.rev!=?1 THEN json_extract(r.cues,'$."' || p.id || '"') END AS steps,
+      CASE WHEN r.rev!=?1 OR ?5 THEN json_extract(r.cues,'$."' || p.id || '"') END AS steps,
       CASE WHEN json_extract(r.drift,'$.game.visitAt') IS NOT NULL THEN r.drift
            WHEN r.drift!='{}' AND (r.starts+16000>?4 OR json_extract(r.cues,'$."' || p.id || '"[0].scene.explore')=1) THEN json_extract(r.drift,'$."' || p.id || '"') END AS drift
-      FROM phones p JOIN rooms r ON r.code=p.room WHERE p.room=?2 AND p.token=?3 AND p.touched>0 AND r.expires>?4`).bind(seen,room,token,now).first<GuestState>()
+      FROM phones p JOIN rooms r ON r.code=p.room WHERE p.room=?2 AND p.token=?3 AND p.touched>0 AND r.expires>?4`).bind(seen,room,token,now,body.contact?1:0).first<GuestState>()
     if(!row)return closed()
     if(act==='poll' && (row.piano!==piano || row.sound!==sound || row.aspect!==aspect || row.touched<now-1550 || (row.seen!==seen && seen===row.rev))){
       await db.prepare(`UPDATE phones SET touched=?1,seen=MAX(seen,?2),sound=?6,aspect=?7,piano=?8
@@ -325,6 +321,25 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const update=row.drift?JSON.parse(row.drift):undefined
     const game=update?.game
+    // A stage can acknowledge only its own visible portion of this round.
+    // Ignore invalid acknowledgements without interrupting normal polling.
+    if(act==='poll'&&body.contact&&row.steps&&seen===row.rev&&game?.chase?.live&&!game.chase.finish){
+      const {seq,x,y,at}=body.contact
+      const tile=JSON.parse(row.steps)[0]?.scene
+      if(tile?.chase&&tile.role==='stage'&&Number.isSafeInteger(seq)&&seq>0&&seq<=game.chase.seq&&
+         Number.isFinite(at)&&at>=now-700&&at<=now&&
+         Number.isFinite(x)&&x>=0&&x<=1&&x>=tile.x-.005&&x<=tile.x+tile.w+.005&&
+         Number.isFinite(y)&&y>=0&&y<=1&&y>=tile.y-.005&&y<=tile.y+tile.h+.005){
+        const contact=JSON.stringify({id:row.id,seq,x,y,at})
+        await db.prepare(`UPDATE rooms SET drift=json_set(drift,'$.contact',json(?1))
+          WHERE code=?2 AND rev=?3 AND expires>?4 AND json_extract(drift,'$.game.chase.live')=1
+          AND json_extract(drift,'$.game.chase.finish')=0 AND json_extract(drift,'$.game.creditsAt') IS NULL
+          AND json_extract(drift,'$.game.chase.seq')>=?5
+          AND COALESCE(json_extract(drift,'$.contact.seq'),0)<=?5
+          AND COALESCE(json_extract(drift,'$.contact.at'),0)<?6`)
+          .bind(contact,room,seen,now,seq,at).run()
+      }
+    }
     const drift=game?undefined:update
     let cue
     if(row.rev!==seen){

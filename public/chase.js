@@ -1,4 +1,4 @@
-import {drawStage,drawSanta} from './catch-art.js?v=31'
+import {drawStage,drawSanta} from './catch-art.js?v=33'
 import {drawHouse,drawPipStrip} from './house.js?v=31'
 
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n))
@@ -68,6 +68,27 @@ export function pursue(s,target,dt,age,ratio,speed=1){
  return next
 }
 
+// A camera hit can start a hold, but cannot on its own win the game.
+// Require a recent draw on the same laptop, after this exact hold began.
+export function catchGuard(){
+ let hold
+ function reset(){hold=null;return false}
+ function observe(q,target,screen,draw,at,ratio,lights){
+   if(!q.live||q.lock!==1||!target?.canCatch||lights<4||screen==null)return reset()
+   const distance=p=>Math.hypot((q.u-p.x)*ratio,q.v-p.y)
+   if(!hold||screen!==hold.screen||at-hold.last>320||distance(hold)>.063){
+     hold={screen,x:q.u,y:q.v,seq:q.seq,start:at,last:at,frames:1}
+     return false
+   }
+   if(at>hold.last)hold.frames++
+   hold.last=at
+   return !!(hold.frames>=3&&at-hold.start>=360&&draw&&draw.id===screen&&
+     draw.seq>=hold.seq&&draw.seq<=q.seq&&draw.at>=hold.start-60&&
+     at-draw.at>=-80&&at-draw.at<450&&distance(draw)<.043)
+ }
+ return {reset,observe}
+}
+
 function title(c,w,h,y,size,text,color='#fff4cd'){
  c.fillStyle=color;c.textAlign='center';c.textBaseline='middle'
  c.font='800 '+size+'px system-ui, sans-serif'
@@ -102,11 +123,11 @@ export function drawRunner(c,w,h,id,t,q,pip){
  gauge(c,w,h,.918,w*.7,q.lock)
 }
 
-export function playChase({canvas,scene,id,start,game,now,note,arrive}){
+export function playChase({canvas,scene,id,start,game,now,note,arrive,onContact}){
  const ctx=canvas.getContext('2d'),runner=scene.role==='house'
  const pip=new Image()
  if(runner)pip.src='/pip.webp?v=29'
- let frame,last=-100,pose=pursuitStart(),buzzed=false,beat=-1
+ let frame,last=-100,pose=pursuitStart(),started=false,buzzed=false,beat=-1
  // Clear the previous cue immediately, including the sync countdown.
  ctx.setTransform(1,0,0,1,0,0)
  ctx.fillStyle='#080f26';ctx.fillRect(0,0,canvas.width,canvas.height)
@@ -142,21 +163,29 @@ export function playChase({canvas,scene,id,start,game,now,note,arrive}){
      return
    }
    const view=scene.fitStage?{...scene,ratio:W/H}:scene
+   if(!started&&q.live){
+     started=true;pose.x=q.x;pose.y=q.y
+   }
    if(!pose.live&&q.live){pose.u=q.u;pose.v=q.v}
    for(const a of ['x','y','u','v','lock']){
      const follow=a==='u'||a==='v'?1-(1-mix)**2:mix
      if(Number.isFinite(q[a]))pose[a]+=(clamp(q[a])-pose[a])*follow
    }
-   if(q.finish&&end>=-650){
-     pose.x=pose.u=q.u;pose.y=pose.v=q.v
-   }
-   pose.scale=q.finish?clamp(-end/570):1
-   pose.portal=q.finish?clamp((end+640)/330)*clamp(1-end/1550):0
+   pose.scale=!started?0:q.finish?clamp(-end/270):1
+   pose.portal=q.finish?clamp((end+300)/190)*clamp(1-end/1200):0
    pose.live=q.live&&end<0&&(!q.at||t-q.at<550||q.finish>0)
    if(Math.abs(q.u-q.x)>.014)pose.face=Math.sign(q.u-q.x)
    pose.dir=pose.face||1
    drawStage(ctx,W,H,view,elapsed,{chase:pose})
    if(q.finish)return
+   if(onContact){
+     const zoom=Math.max(W/(view.w*view.ratio),H/view.h)
+     const visible=Math.abs(pose.x-view.x-view.w/2)*zoom*view.ratio<=W/2+1&&
+       Math.abs(pose.y-view.y-view.h/2)*zoom<=H/2+1
+     const touching=pose.live&&visible&&q.lock>=.98&&
+       Math.hypot((pose.x-q.u)*view.ratio,pose.y-q.v)<.035
+     onContact(touching?{id,at:Math.round(t),seq:q.seq,x:pose.x,y:pose.y}:null)
+   }
    const b=Math.floor(elapsed/310)
    if(b!==beat&&pose.live&&pose.x>=scene.x&&pose.x<scene.x+scene.w)note?.([64,67,69,71,72,71,69,67][b%8])
    beat=b
