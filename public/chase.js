@@ -1,5 +1,5 @@
-import {drawStage,drawSanta} from './catch-art.js?v=30'
-import {drawHouse,drawPipStrip} from './house.js?v=30'
+import {drawStage,drawSanta} from './catch-art.js?v=31'
+import {drawHouse,drawPipStrip} from './house.js?v=31'
 
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n))
 export const pursuitStart=()=>({x:.12,y:.43,u:.86,v:.38,lock:0,live:false,seq:0,finish:0,at:0})
@@ -28,10 +28,11 @@ export function pipTrack(){
      candidate=null
      return null
    }
-   const current=last&&t-last.at<300&&nearby(last,p,t-last.at)
+   const current=last&&t-last.at<375&&nearby(last,p,t-last.at)
    if(!current){
      const confirmed=candidate&&t>candidate.at&&t-candidate.at<550&&
-       nearby(candidate,p,t-candidate.at)&&(candidate.lights===5||p.lights===5)
+       nearby(candidate,p,t-candidate.at)&&candidate.lights>=4&&p.lights>=4&&
+       (candidate.lights===5||p.lights===5||Math.min(candidate.confidence,p.confidence)>=.83)
      candidate={...p,at:t}
      if(!confirmed)return null
    }
@@ -49,14 +50,17 @@ export function pipCentre(p,aspect,ratio){
 
 // Time advances only with a fresh phone observation. An absence never
 // awards a point, even if the last packet showed Santa right on top.
-export function pursue(s,target,dt,age,ratio){
+export function pursue(s,target,dt,age,ratio,speed=1){
  const next={...s,live:!!target,seq:s.seq+1}
  if(!target)return {...next,lock:0}
- const step=clamp(dt,0,.14)
+ const step=clamp(dt,0,.24)
  next.u=target.x;next.v=target.y
  const dx=next.u-s.x,dy=next.v-s.y
  const distance=Math.hypot(dx*ratio,dy)
- const travel=(.40+.084*clamp(age,0,23))*step
+ // Base speed scales with the whole stage, so adding laptops no longer
+ // multiplies the time it takes to cross the room.
+ const base=Math.max(.94,ratio*.36)
+ const travel=(base+.16*clamp(age,0,7))*clamp(speed,.65,1.5)*step
  if(distance<=travel)return {...next,x:next.u,y:next.v,lock:1}
  const k=travel/distance
  next.x+=k*dx;next.y+=k*dy
@@ -98,16 +102,11 @@ export function drawRunner(c,w,h,id,t,q,pip){
  gauge(c,w,h,.918,w*.7,q.lock)
 }
 
-const finaleNotes=[[0,55],[360,67],[720,62],[1080,69],[1450,67],[1590,74],[1730,79],[1880,86],[2180,71],[2580,67],[3040,62],[3350,48],[3590,83],[3910,79],[4210,74],[4500,60],[4730,67],[4940,72],[5190,79],[5400,72],[5600,76],[5800,79],[6000,84],[6200,83],[6400,81],[6600,79],[6800,76],[7000,74],[7200,79],[7400,84]]
 export function playChase({canvas,scene,id,start,game,now,note,arrive}){
  const ctx=canvas.getContext('2d'),runner=scene.role==='house'
- const video=runner?document.createElement('video'):null
- if(video){
-   video.playsInline=true;video.muted=true;video.preload='auto';video.src='/rescue.mp4?v=29'
- }
  const pip=new Image()
  if(runner)pip.src='/pip.webp?v=29'
- let frame,last=-100,pose=pursuitStart(),started=false,buzzed=false,lastNote=-1,blocked=false,beat=-1
+ let frame,last=-100,pose=pursuitStart(),buzzed=false,beat=-1
  // Clear the previous cue immediately, including the sync countdown.
  ctx.setTransform(1,0,0,1,0,0)
  ctx.fillStyle='#080f26';ctx.fillRect(0,0,canvas.width,canvas.height)
@@ -122,7 +121,7 @@ export function playChase({canvas,scene,id,start,game,now,note,arrive}){
    const W=Math.round(w*k),H=Math.round(h*k)
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    const q=game()?.chase||pursuitStart()
-   const mix=1-Math.exp(-Math.min(120,stamp-last)/77)
+   const mix=1-Math.exp(-Math.min(120,stamp-last)/54)
    last=stamp
    const end=q.finish?t-q.finish:-Infinity
    if(runner){
@@ -138,23 +137,8 @@ export function playChase({canvas,scene,id,start,game,now,note,arrive}){
        }
        return
      }
-     const film=end-900
-     if(!started){
-       started=true
-       video.play().catch(()=>{blocked=true})
-     }
-     while(lastNote+1<finaleNotes.length&&finaleNotes[lastNote+1][0]<=film){
-       const [at,midi]=finaleNotes[++lastNote]
-       if(film-at<150)note?.(midi)
-     }
-     ctx.fillStyle='#080f26';ctx.fillRect(0,0,W,H)
-     if(!blocked&&video.readyState>=2){
-       const sw=video.videoWidth||1080,sh=video.videoHeight||1920
-       const scale=Math.min(W/sw,H/sh)
-       ctx.drawImage(video,(W-sw*scale)/2,(H-sh*scale)/2,sw*scale,sh*scale)
-     }else{
-       title(ctx,W,H,.46,.067*Math.min(W,H),film<3500?'Caught!':'Present rescued!')
-     }
+     // The shared credits clock takes over after the phone entrance.
+     // If an update is late, keep the last pose instead of starting a movie.
      return
    }
    const view=scene.fitStage?{...scene,ratio:W/H}:scene
@@ -181,5 +165,5 @@ export function playChase({canvas,scene,id,start,game,now,note,arrive}){
    if(pose.live)gauge(ctx,W,H,.931,W*.36,pose.lock)
  }
  frame=requestAnimationFrame(draw)
- return ()=>{cancelAnimationFrame(frame);if(video){video.pause();video.removeAttribute('src');video.load()};canvas.hidden=true}
+ return ()=>{cancelAnimationFrame(frame);canvas.hidden=true}
 }

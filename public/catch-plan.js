@@ -6,6 +6,8 @@ export function relativeGame(g,start){
 }
 // Responses from the control panel and the regular poll can cross in transit.
 export function newerGame(previous,next){
+ if(previous.creditsAt)return previous
+ if(next?.creditsAt)return next
  if(previous.chase&&(!next?.chase||previous.chase.seq>=next.chase.seq))return previous
  if(!next||next.visitAt<previous.visitAt||
     (next.visitAt===previous.visitAt&&next.releaseAt<previous.releaseAt))return previous

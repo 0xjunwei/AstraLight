@@ -1,4 +1,5 @@
-import {createSleigh} from './catch-desk.js?v=30'
+import {warmCredits,playCredits} from './credits.js?v=31'
+import {createSleigh} from './catch-desk.js?v=31'
 import {audience,crowdScore} from './director.js?v=23'
 import {playFilm,filmLength,filmSpeaker} from './film.js?v=24'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
@@ -295,7 +296,7 @@ function render(){
  const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
  const warning=$('edgeNotice')
  warning.hidden=!outdated.length
- const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 30 on the join page.':''
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 31 on the join page.':''
  if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
@@ -967,7 +968,7 @@ function showInfo(){
  if(kind==='film' && count){
    const prepared=clients.filter(p=>p.filmReady).length
    const old=clients.filter(p=>p.filmReady===undefined)
-   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 30':'')
+   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 31':'')
  }
  if(busy)return
  controlsFor(kind)
@@ -1390,45 +1391,61 @@ for(const [i,id] of ['zone0','zone1','zone2','whole'].entries()){
 }
 
 function setupCredits(){
- const credits=$('credits'),film=$('creditsFilm')
- function close(){credits.close()}
- function failed(){
-   if(!credits.open)return
-   close()
-   say('The game ended. Credits could not load.')
+ const modal=$('credits'),video=$('creditsFilm')
+ const endButton=$('playCredits'),stageButton=$('stageCredits')
+ let stopping=null
+ modal.oncancel=e=>{e.preventDefault();stopping?.()}
+ endButton.onclick=stageButton.onclick=async()=>{
+   const s=gameDesk.live
+   if(!s||s.game.creditsAt||s.ending||modal.open)return
+   s.ending=true
+   try{
+     if(s.local)s.game.creditsAt=now()
+     else{
+       const reply=await api('credits',{rev:s.rev})
+       if(s!==gameDesk.live)return
+       if(!reply.ok)throw Error('This round has ended.')
+       s.game=reply.game
+     }
+   }catch(e){fail(e)}
+   finally{s.ending=false}
  }
- credits.onclose=()=>{
-   film.pause()
-   film.removeAttribute('src')
-   film.load()
-   $('launchGame').focus({preventScroll:true})
- }
- film.onended=$('skipCredits').onclick=close
- film.onerror=failed
- $('playCredits').onclick=$('stageCredits').onclick=()=>{
-   if(!gameDesk.live||credits.open)return
-   // Keep the user gesture for audio and stop the game in the usual way.
-   $('stopGame').click()
-   credits.showModal()
-   film.src='/intro.mp4'
-   film.muted=false
-   film.play().catch(error=>{
-     // Native controls can resume playback if the browser requires a tap.
-     if(error.name!=='NotAllowedError'&&error.name!=='AbortError')failed()
-   })
+ return s=>{
+   if(s!==gameDesk.live||modal.open)return
+   if(!s.warmed){
+     s.warmed=true
+     warmCredits(video,navigator.connection)
+   }
+   const start=s.game.creditsAt
+   if(!start||now()<start)return
+   // All displays use the same server time, including automatic wins.
+   modal.showModal()
+   $('skipCredits').textContent=s.local?'Skip credits →':'Skip credits for everyone →'
+   const end=()=>{
+     stopping=null
+     if(modal.open)modal.close()
+     if(s.closing||s!==gameDesk.live)return
+     if(s.local)cancel()
+     else blackout()
+     say('Credits finished. Ready for another round.')
+     $('launchGame').focus?.({preventScroll:true})
+   }
+   stopping=playCredits({video,elapsed:()=>now()-start,audible:!s.local,
+     retry:$('creditsRetry'),sound:$('creditsSound'),skip:$('skipCredits'),onClose:end})
+   s.stops.push(()=>{if(stopping){const stop=stopping;stopping=null;s.closing=true;stop()}})
  }
 }
 
 function boot(){
- setupCredits()
- gameDesk=createSleigh({phones:()=>clients,pins,now,send,api,run,current:t=>task===t,blackout,cancel,say,render,record:recordTest,
+ const credits=setupCredits()
+ gameDesk=createSleigh({credits,phones:()=>clients,pins,now,send,api,run,current:t=>task===t,blackout,cancel,say,render,record:recordTest,
     camera:()=>!!stream,ratio:()=>frameWidth()/frameHeight()||16/9,read:last=>{
       if(!frameReady()||last===frameTime())return
       const key=frameTime(),w=Math.min(1120,frameWidth())
       const data=grab(w)
       return {data,key,w,h:capture.height}
     }})
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','30')
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','31')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

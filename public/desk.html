@@ -67,6 +67,9 @@ dialog::backdrop{background:#030916ce}
 #credits{width:100%;height:100%;max-width:none;max-height:none;padding:0;background:#02040a;border:0;border-radius:0}
 #credits::backdrop{background:#02040a}
 #creditsFilm{object-fit:contain}
+#creditsSound,#creditsRetry{position:absolute;z-index:1;background:#071125db;color:white;border-color:#ffffff55;border-radius:99px}
+#creditsSound{left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top))}
+#creditsRetry{left:50%;top:50%;transform:translate(-50%,-50%)}
 #skipCredits{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));border-radius:99px;background:#071125db;color:white;border-color:#ffffff55}
 #playCredits{margin-top:10px;color:var(--gold)}
 dialog p,dialog canvas,dialog .row{margin:12px 0}
@@ -188,7 +191,7 @@ select option{background:#101c37;color:#f6f9ff}
 @media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 <link rel="stylesheet" href="/director.css?v=23">
-<link rel="stylesheet" href="/sleigh.css?v=30">
+<link rel="stylesheet" href="/sleigh.css?v=31">
 </head>
 <body>
 <main>
@@ -274,6 +277,8 @@ select option{background:#101c37;color:#f6f9ff}
 <option value="right">Right of the stage</option>
 </select>
 </label>
+<label id="chaseSpeedLabel" hidden>Chase speed
+<select id="chaseSpeed"><option value=".65">Gentle</option><option value="1" selected>Fast</option><option value="1.5">Turbo</option></select></label>
 <label id="reverseLabel" hidden><input type="checkbox" id="reverseChase"> Reverse camera left and right</label>
 <div id="cast">
 <label id="includeHost" hidden><input type="checkbox" id="leftStage"> Use this conductor as the left laptop</label>
@@ -429,10 +434,12 @@ select option{background:#101c37;color:#f6f9ff}
 <button class="gold" id="submit" disabled>Trace line</button>
 </dialog>
 <dialog id="credits" aria-label="Christmas Conductor credits">
-<video id="creditsFilm" playsinline controls preload="none" aria-label="Christmas Conductor by Tibo, Please!"></video>
-<button type="button" id="skipCredits" autofocus>Skip credits →</button>
+<video id="creditsFilm" playsinline hidden preload="none" aria-label="Christmas Conductor by Tibo, Please!"></video>
+<button type="button" id="creditsRetry" hidden>Play credits</button>
+<button type="button" id="creditsSound" hidden>Enable sound</button>
+<button type="button" id="skipCredits" autofocus>Skip credits for everyone →</button>
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=30"></script>
+<script type="module" src="/host.js?v=31"></script>
 </body></html>

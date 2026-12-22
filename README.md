@@ -8,21 +8,21 @@
 
 ## Present chase · three laptops and one phone
 
-Pip the raccoon has stolen the present. Move the iPhone to dodge Santa across the laptops. Santa has to reach the camera-tracked phone to enter it. Only the phone plays the portrait 3D rescue scene. The finale shows Santa powering up, recovering the present and celebrating with the children.
+Pip the raccoon has stolen the present. Move the iPhone to dodge Santa across the laptops. Santa has to reach the camera-tracked phone to enter it. After the phone entrance, all laptops and phones automatically play the same subtitled Christmas credits.
 
 1. Open the conductor on the left laptop. Start the camera and keep it still. Choose **Present chase** in the game panel and check **Use this conductor as the left laptop**.
-2. Open the participant link on the centre and right laptops in that order. Join the iPhone in portrait. All three should show **Display 30** before joining. Confirm the laptops are the two stage tiles and the phone is Pip.
+2. Open the participant link on the centre and right laptops in that order. Join the iPhone in portrait. All three should show **Display 31** before joining. Confirm the laptops are the two stage tiles and the phone is Pip.
 3. Select **Start chase**, then **Stage view**. Hold the phone facing the camera so it can see the five coloured lights. For an unscanned stage, select **Align screens** right after starting. Hold the phone at the top left of the first laptop and press **Set top left**. Then move it to the bottom right of the last laptop and press **Set bottom right**. The chase pauses during calibration. If the star moves the wrong way, go back to the desk and toggle **Reverse camera left and right**.
-4. Santa speeds up as you move. The aqua bar fills when he gets close. Move away to reset it. Losing the phone pauses the pursuit and clears the bar. For a predictable finish, hold the phone in view and still for a moment.
-5. **End & play credits** stops either game and plays the 45-second subtitled carol on the conductor. Use **Stop game** to reset without the credits. For a rehearsal without hardware, select **Try solo** and drag in the sky or let the demo run.
+4. Select **Fast** (default), **Turbo** or **Gentle**. Santa accelerates as you move and scales his speed to the stage width. Three visible lights can sustain a recent track, and Santa needs two confirmed contact readings with at least four lights to catch Pip. The aqua bar fills when he gets close. Move away to reset it. Losing the phone pauses the pursuit and clears the bar. For a predictable finish, hold the phone in view and still for a moment.
+5. Winning starts the 45-second subtitled carol automatically. **End & play credits** starts it early on all screens. The conductor requests sound, and participants can tap their display and choose **Enable sound**. If autoplay is blocked, tap **Tap to play credits**. Use **Stop game** to reset without the credits. For a rehearsal without hardware, select **Try solo** and drag in the sky or let the demo run.
 
 With a separate conductor, leave the left laptop option off, join all three laptops and use **Quick scan** to measure their screen locations. The room camera must be able to see the phone. Browser playback, camera glare and mobile network delays can affect the demo.
 
 ## Classic sleigh · the default game
 
-Santa circles the stage until someone raises a phone. The camera reads the coloured windows on that phone’s house, and Santa flies over for a delivery. Tap to drop a gift and add one to the room’s score. Santa returns for another visit. There’s no round timer. **Codex Reset** is an in-game collectible only. It has no redemption value and does not change any Codex account or usage limit.
+Santa circles the stage until someone raises a phone. The camera reads the coloured windows on that phone’s house, and Santa flies over for a delivery. Tap to drop a gift and add one to the room’s score. The credits begin automatically after each active house has received a gift. Repeat gifts to the same house do not count toward another house. There’s no round timer. **Codex Reset** is an in-game collectible only. It has no redemption value and does not change any Codex account or usage limit.
 
-**Try it alone.** Choose **Host a light show → Classic sleigh → Try solo**. Click the house or **Call Santa**. When he arrives, click **Drop gift**. Repeat as often as you like. This silent rehearsal works on the conductor without a camera or second device.
+**Try it alone.** Choose **Host a light show → Classic sleigh → Try solo**. Click the house or **Call Santa**. When he arrives, click **Drop gift**. The credits follow the gift. This silent rehearsal works on the conductor without a camera or second device.
 
 ### Play with the room
 
@@ -34,7 +34,7 @@ Santa circles the stage until someone raises a phone. The camera reads the colou
 
 ### Fly up to a phone
 
-Refresh all participating displays to **Display 30**. Assign each laptop to the stage and each phone to **House**, including landscape phones. Set **House position** to **Auto** and scan with the camera stationary. If you hold a house above a laptop, Santa exits through that laptop’s top edge, enters from the bottom of the phone and returns the same way after a tap. A phone below the laptop reverses the path. To rehearse without a camera, choose **Above the stage** or **Below the stage**, then **Try solo** and **Call Santa**. The position override applies to subsequent visits until you change it.
+Refresh all participating displays to **Display 31**. Assign each laptop to the stage and each phone to **House**, including landscape phones. Set **House position** to **Auto** and scan with the camera stationary. If you hold a house above a laptop, Santa exits through that laptop’s top edge, enters from the bottom of the phone and returns the same way after a tap. A phone below the laptop reverses the path. To rehearse without a camera, choose **Above the stage** or **Below the stage**, then **Try solo** and **Call Santa**. The position override applies to subsequent visits until you change it.
 
 Keep the screen edges close together for the handoff. The camera estimates sleigh size and gap from the mapped stage and house. Both devices animate the crossing on the same clock. Only the chosen house gets the gold arrival glow and, on supported browsers, a short vibration. Participants can turn off **Vibrate when Santa arrives** before joining. The game needs no motion sensor permission. The visual cue works on iPhone Safari, which lacks web vibration.
 

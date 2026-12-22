@@ -46,14 +46,14 @@ test('a laptop never allocates, plays or draws the rescue video, even after the 
   assert.deepEqual(stage.draws,[])
 })
 
-test('the runner alone plays the finale once after Santa crosses into the phone',t=>{
+test('the runner hands off to shared credits without starting a private video',t=>{
   const phone=chaseDisplay(t,'house')
   for(const ms of [-200,0,450,880])phone.frame(ms)
   assert.deepEqual(phone.plays,[])
   assert.deepEqual(phone.draws,[])
   for(const ms of [900,1100,4200,10800])phone.frame(ms)
-  assert.equal(phone.videos.length,1)
-  assert.deepEqual(phone.plays,[5900])
-  assert.ok(phone.draws.length>0)
+  assert.equal(phone.videos.length,0)
+  assert.deepEqual(phone.plays,[])
+  assert.deepEqual(phone.draws,[])
   phone.stop()
 })

@@ -54,7 +54,8 @@
     #place{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#09172c;line-height:1.14;font-size:clamp(18px,5vmin,50px);font-weight:700}
     #place strong{font-size:48vmin;letter-spacing:-.07em}
     #film{position:absolute;pointer-events:none;max-width:none;max-height:none;object-fit:fill;background:#030710}
-    #videoRetry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:30px;background:var(--gold);color:#091529;padding:12px 20px;font-weight:bold;border:none;z-index:2}
+    #creditsMovie{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#030710;pointer-events:none}
+    #videoRetry,#creditRetry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:30px;background:var(--gold);color:#091529;padding:12px 20px;font-weight:bold;border:none;z-index:2}
     #catchTap{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;color:#17203b;touch-action:manipulation}
     #catchTap span{position:absolute;top:87%;left:50%;transform:translate(-50%,-50%);background:#ffdc83;box-shadow:0 4px 18px #07112c88,0 0 0 5px #ffdc832e;font-size:clamp(15px,4.4vmin,24px);font-weight:750;letter-spacing:-.02em;border:1px solid #ffffde;border-radius:99px;white-space:nowrap;padding:.64em 1.25em}
     #catchTap:active span{background:#fff6cd}
@@ -148,7 +149,7 @@
         <p id="steps"></p>
       </details>
       <a id="another" href="/join.html?display=1">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 30</small>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 31</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -160,22 +161,25 @@
   <audio id="carol" preload="auto" src="/carol.mp3?v=16" playsinline></audio>
   <section id="light" tabindex="0" aria-label="Light show. Tap to show sound and exit controls." hidden>
     <video id="film" playsinline webkit-playsinline muted preload="none" disablepictureinpicture data-src="/tibo.mp4?v=24" hidden></video>
+    <video id="creditsMovie" muted playsinline webkit-playsinline preload="none" disablepictureinpicture hidden></video>
+    <button id="creditRetry" hidden>Tap to play credits</button>
     <button id="videoRetry" hidden>Tap to start video</button>
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
     <div id="tone"><strong id="toneName"></strong><span id="tonePhone"></span></div>
     <button type="button" id="catchTap" hidden><span>Tap to drop the gift</span></button>
-    <footer hidden id="tray"><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
+    <footer hidden id="tray"><span id="status" role="status"></span><button id="creditSound" type="button" hidden>Enable sound</button><button id="creditSkip" type="button" hidden>Skip credits</button><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
+    import {creditsLength,playCredits,warmCredits,clearCredits} from './credits.js?v=31';
     import {playFilm,filmLength,prepareFilm} from './film.js?v=24';
     import {speaker} from './phone-audio.js?v=16';
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {playChase} from './chase.js?v=30';
-    import {playCatch} from './catch-play.js?v=30';
-    import {newerGame,idleGame} from './catch-plan.js?v=30';
+    import {playChase} from './chase.js?v=31';
+    import {playCatch} from './catch-play.js?v=31';
+    import {newerGame,idleGame} from './catch-plan.js?v=31';
     import {animateScene} from './scene.js?v=21';
     const $ = id => document.getElementById(id);
     // A phone is still a house when held sideways or opened in desktop mode.
@@ -256,7 +260,7 @@
       voices.clear();
     }
     function ring(s,midi){
-      if(active!==s||document.hidden||s.offline||s.cue?.steps?.[0]?.scene?.kind==='catch')return;
+      if(active!==s||document.hidden||s.offline||s.creditsLive||s.cue?.steps?.[0]?.scene?.kind==='catch')return;
       const tone=$('tone');
       tone.style.setProperty('--tone',pitchColor(midi));
       $('toneName').textContent=pitchName(midi);
@@ -281,18 +285,20 @@
       silenceKeys();
       s.quiet?.();s.quiet=null;s.route=null;s.audioFlight=false;
     }
-    function stopShow(s) {
+    function stopShow(s,keepCredits=false) {
+      clearTimeout(s.creditsTimer);s.creditsTimer=null;s.creditsLive=false;
       s.inbox.stop();clearTimeout(s.fade);clearTimeout(s.filmEnd);
       $('tone').classList.remove('ringing');
       stopAudio(s);
       s.stopScene?.();s.stopScene=null;
+      if(!keepCredits&&$('creditsMovie').getAttribute?.('src'))clearCredits($('creditsMovie'));
       $('testBell').hidden=false;
       $('scene').hidden=true;
       $('place').hidden=true;
     }
     function scheduleAudio(s) {
       const first=s.cue?.steps?.[0], bell=first?.bells;
-      if(['film','catch'].includes(first?.scene?.kind))return;
+      if(s.creditsLive||['film','catch'].includes(first?.scene?.kind))return;
       if(!bell || s.quiet || !soundReady() || document.hidden || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start, length=first.place?1350:16000;
       if(elapsed()>=length)return;
@@ -504,11 +510,40 @@
       }
     });
     $('tray').addEventListener('focusin',()=>controls(true));
+    // This is a server timestamp, independent of the original game start.
+    // Keep the last flight running right up to the transition on every device.
+    function queueCredits(s){
+      if(!s.creditsAt||s.creditsLive||s.creditsTimer||s.creditsDone)return;
+      const rev=s.rev,video=$('creditsMovie');
+      warmCredits(video,navigator.connection,isHandset);
+      video.preload='auto';
+      const elapsed=()=>Date.now()+s.offset-s.creditsAt;
+      function begin(){
+        s.creditsTimer=null;
+        if(active!==s||s.rev!==rev||document.hidden||s.offline||s.creditsDone)return;
+        const ms=elapsed();
+        if(ms<0){s.creditsTimer=setTimeout(begin,Math.min(300,-ms));return}
+        stopShow(s,true);rewind();paint();
+        s.creditsLive=true;
+        if(ms>=creditsLength){s.creditsDone=true;clearCredits(video);return}
+        $('testBell').hidden=$('mute').hidden=true;
+        s.stopScene=playCredits({video,elapsed,retry:$('creditRetry'),
+          sound:$('creditSound'),skip:$('creditSkip'),onClose:()=>{
+            if(s.creditsLive)s.creditsDone=true;
+            $('testBell').hidden=$('mute').hidden=false;
+            controls(false);
+          }});
+        if(!s.creditsDone)controls();
+      }
+      begin();
+    }
     function runScene(s){
+      if(s.creditsLive||s.creditsDone)return;
       const scene=s.cue?.steps?.[0]?.scene;
       if(!scene || document.hidden || s.stopScene || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start;
       if(scene.kind==='catch'){
+        warmCredits($('creditsMovie'),navigator.connection,isHandset||scene.role==='house');
         const rev=s.rev,clock=()=>Date.now()+s.offset;
         rewind();$('testBell').hidden=true;
         s.stopScene=(scene.chase?playChase:playCatch)({canvas:$('scene'),scene,id:s.id,start:s.start,now:clock,
@@ -561,7 +596,7 @@
     // the latest due step instead of playing missed colours in rapid succession.
     function render(s) {
       clearTimeout(s.stepTimer);
-      if (active !== s || !s.cue || s.offline) return;
+      if (active !== s || !s.cue || s.offline || s.creditsLive || s.creditsDone) return;
       const elapsed = Date.now() + s.offset - s.start;
       let next = null;
       while (s.index < s.cue.steps.length && s.cue.steps[s.index].at <= elapsed + 1) {
@@ -599,7 +634,8 @@
       s.offline = false;
       $('status').textContent = '#' + s.id;
       if (data.rev !== s.rev || !s.cue) {
-        stopShow(s);
+        stopShow(s,!!data.game?.creditsAt);
+        s.creditsDone=false;s.creditsAt=0;
         s.rev = data.rev;
         s.game=idleGame();
         s.cue = data.cue;
@@ -611,6 +647,9 @@
       const scene=s.cue?.steps?.[0]?.scene;
       if(!s.film && (data.warmFilm || scene?.kind==='film') && $('film').dataset?.src)s.film=prepareFilm($('film'));
       if(scene?.kind==='catch')s.game=newerGame(s.game,data.game);
+      const creditsAt=data.game?.creditsAt||s.game?.creditsAt;
+      if(Number.isFinite(creditsAt)&&creditsAt>0&&!s.creditsAt)s.creditsAt=creditsAt;
+      queueCredits(s);
       if(scene && scene.kind!=='film' && Array.isArray(data.drift) && (data.drift.length===5 || data.drift.length===7)){
         const [x,y,w,h,ratio]=data.drift;
         if(x!==scene.x || y!==scene.y || w!==scene.w || h!==scene.h || ratio!==scene.ratio){
@@ -639,8 +678,8 @@
     function disconnected(s) {
       if (active !== s) return;
       // A short relay outage must not cut off a locally buffered movie.
-      if(!document.hidden && s.stopScene && s.cue?.steps[0]?.scene?.kind==='film'){
-        const left=s.start+filmLength-Date.now()-s.offset;
+      if(!document.hidden && !s.creditsDone && (s.creditsAt||s.stopScene&&s.cue?.steps[0]?.scene?.kind==='film')){
+        const left=(s.creditsAt?s.creditsAt+creditsLength:s.start+filmLength)-Date.now()-s.offset;
         if(left>0){
           clearTimeout(s.watchdog);
           s.watchdog=setTimeout(()=>disconnected(s),left+750);
@@ -655,7 +694,7 @@
     }
 
     function relay(act, s, options = {}, fields = {}) {
-      const body = {...fields, act, room, token:s.token, catchReady:true, verticalReady:true, chaseReady:true, chaseVersion:30, isHandset, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+      const body = {...fields, act, room, token:s.token, catchReady:true, verticalReady:true, chaseReady:true, chaseVersion:31, isHandset, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
       if (act === 'poll') body.seen = s.rev;
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},
@@ -692,7 +731,7 @@
         if (active === s) {
           const quick=!s.offline && s.id!=null && (s.id<=16 || Date.now()<s.fastUntil);
           const filmPlaying=scene?.kind==='film' && Date.now()+s.offset<s.start+filmLength;
-          s.pollTimer=setTimeout(()=>poll(s),scene?.kind==='catch'?(scene.chase?68:scene.role==='stage'||s.game?.target===s.id?165:420):filmPlaying?360:Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
+          s.pollTimer=setTimeout(()=>poll(s),s.creditsLive||s.creditsDone?450:scene?.kind==='catch'?(scene.chase?68:scene.role==='stage'||s.game?.target===s.id?165:420):filmPlaying?360:Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
         }
       }
     }

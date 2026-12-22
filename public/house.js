@@ -161,12 +161,16 @@ function hue(r,g,b){
   if(r===hi&&g-b>.23*d&&r-b>.72*d)return 4
   return 0
 }
+// Reuse the frame scratch arrays. The classification pass overwrites every
+// entry before the connected component scan, including after camera resize.
+let mask=new Uint8Array(0),queue=new Int32Array(0)
 function endpoints(raw,w,h,pip=false){
-  const n=w*h,mask=new Uint8Array(n),queue=new Int32Array(n),ends=pip?[[],[],[],[],[]]:[[],[]]
+  const n=w*h,ends=pip?[[],[],[],[],[]]:[[],[]]
+  if(mask.length<n){mask=new Uint8Array(n);queue=new Int32Array(n)}
   for(let i=0,k=0;i<n;i++,k+=4){
     if(pip){mask[i]=pipHue(raw[k],raw[k+1],raw[k+2]);continue}
     const v=hue(raw[k],raw[k+1],raw[k+2])
-    if((v===1||v===2)&&max(raw[k],raw[k+1],raw[k+2])>=100)mask[i]=v
+    mask[i]=(v===1||v===2)&&max(raw[k],raw[k+1],raw[k+2])>=100?v:0
   }
   for(let i=0;i<n;i++){
     if(!mask[i])continue
@@ -179,12 +183,12 @@ function endpoints(raw,w,h,pip=false){
       for(let a=0;a<4;a++){
         if((a===0&&!x)||(a===1&&x+1===w))continue
         const m=k+(a===0?-1:a===1?1:a===2?w:-w)
-        if(mask[m]===v){mask[m]=0;queue[size++]=m}
+        if(m<n&&mask[m]===v){mask[m]=0;queue[size++]=m}
       }
     }
     const cw=x1-x0+1,ch=y1-y0+1
     if(pip){
-      if(size>=5&&cw>=2&&ch>=2&&size>=cw*ch*.25&&cw<=ch*6&&ch<=cw*4&&cw<w*.39)
+      if(size>=4&&cw>=2&&ch>=2&&size>=cw*ch*.25&&cw<=ch*6&&ch<=cw*4&&cw<w*.39)
         ends[v-1].push({x:sx/size+.5,y:sy/size+.5,cw,ch,size})
       continue
     }
@@ -259,13 +263,13 @@ export function detectHouses(raw,w,h,ids){
 
 // Only one player carries Pip. Five large, distinct lights make it possible
 // to recover the strip from its middle even when a thumb hides either end.
-const jewels=['#ff169e','#00ecff','#ffb303','#493aff','#26ff56']
+const jewels=['#ff00b6','#00f5ff','#ffbe00','#352cff','#00ff2b']
 const pipOrder=id=>id%2?[0,1,2,3,4]:[0,3,2,1,4]
 export function drawPipStrip(c,w,h,id){
   c.save()
   c.fillStyle='#090b21'
   c.fillRect(0,h*.612,w,h*.186)
-  const height=min(w*.143,h*.12),width=w*.151
+  const height=min(w*.169,h*.128),width=w*.151
   pipOrder(id).forEach((colour,i)=>{
     const x=w*(.5+(i-2)*.18)
     c.fillStyle=jewels[colour]
@@ -277,29 +281,42 @@ export function drawPipStrip(c,w,h,id){
 }
 function pipHue(r,g,b){
   const hi=max(r,g,b),d=hi-min(r,g,b)
-  if(hi<76||d<36||d<.18*hi)return 0
-  if(r===hi&&b-g>.31*d)return 1
-  if(r===min(r,g,b)&&g-r>.60*d&&b-r>.65*d)return 2
-  if(r===hi&&g-b>.36*d)return 3
+  if(hi<44||d<21||d<.092*hi)return 0
+  if(r-g>.65*d&&b-g>.32*d)return 1
+  if(g-r>.56*d&&b-r>.60*d)return 2
+  if(r-b>.65*d&&g-b>.37*d)return 3
   if(b===hi&&(hi>144||d>hi*.63)&&b-g>.65*d&&b-r>.72*d)return 4
-  if(g===hi&&g-r>.47*d&&g-b>.48*d)return 5
+  if(g===hi&&g-r>.44*d&&g-b>.39*d)return 5
   return 0
 }
-export function detectPip(raw,w,h,id,allowLegacy=true){
+// Distinct colour can still be present at a light whose edges merged with
+// the room, or whose centre was split by a specular highlight.
+function verifyLamp(raw,w,h,x,y,vx,vy,colour){
+  let hits=0,other=0
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+    const u=Math.floor(x+.20*i*vx-.115*j*vy),v=Math.floor(y+.20*i*vy+.115*j*vx)
+    if(u<0||u>=w||v<0||v>=h)continue
+    const k=4*(u+v*w),c=pipHue(raw[k],raw[k+1],raw[k+2])
+    if(c===colour+1)hits++
+    else if(c)other++
+  }
+  return hits>=5?1:other>=6?-1:0
+}
+export function detectPip(raw,w,h,id,allowLegacy=true,prior=null){
   if(!Number.isInteger(id)||id<1||id>600||raw?.length!==w*h*4)return new Map()
   const components=endpoints(raw,w,h,true)
-  const groups=pipOrder(id).map(i=>components[i])
+  const order=pipOrder(id),groups=order.map(i=>components[i])
   let best
   // Fit the known equally spaced sequence in either direction. Anchor on
   // well-separated centres so a one-pixel shift doesn't amplify too far.
   for(let i=0;i<3;i++)for(let j=i+2;j<5;j++){
     for(const a of groups[i])for(const b of groups[j]){
       const dx=(b.x-a.x)/(j-i),dy=(b.y-a.y)/(j-i),step=Math.hypot(dx,dy)
-      if(step<4||step>w*.34||Math.abs(dx)<step*.25)continue
-      const good=p=>p.size>step*step*.07&&p.size<step*step*1.44&&
-        max(p.cw,p.ch)<step*1.74&&max(p.cw,p.ch)>step*.34
+      if(step<3.25||step>w*.34||Math.abs(dx)<step*.18)continue
+      const good=p=>p.size>step*step*.07&&p.size<step*step*1.72&&
+        max(p.cw,p.ch)<step*2.25&&max(p.cw,p.ch)>step*.34
       if(!good(a)||!good(b))continue
-      let n=0,sx=0,sy=0,sk=0,sk2=0,sxk=0,syk=0,err=0,area=0
+      let n=0,sx=0,sy=0,sk=0,sk2=0,sxk=0,syk=0,err=0,area=0,seen=0
       for(let k=0;k<5;k++){
         const x=a.x+dx*(k-i),y=a.y+dy*(k-i)
         let picked,dist=.34*step
@@ -309,17 +326,32 @@ export function detectPip(raw,w,h,id,allowLegacy=true){
           if(r<dist){picked=p;dist=r}
         }
         if(!picked)continue
-        n++;sx+=picked.x;sy+=picked.y;sk+=k;sk2+=k*k
+        seen|=1<<k;n++;sx+=picked.x;sy+=picked.y;sk+=k;sk2+=k*k
         sxk+=picked.x*k;syk+=picked.y*k;err+=dist/step;area+=picked.size
       }
-      if(n<4)continue
+      if(n<3)continue
       const denom=n*sk2-sk*sk,vx=(sxk*n-sk*sx)/denom,vy=(syk*n-sk*sy)/denom
       const x=(sx+(2*n-sk)*vx)/n,y=(sy+(2*n-sk)*vy)/n
       const length=Math.hypot(vx,vy)
       const mirrored=vx<0,tilt=mirrored?Math.atan2(-vy,-vx):Math.atan2(vy,vx)
-      const confidence=.99-(5-n)*.12-err*.1
-      if(!best||confidence>best.confidence)best={x:x/w,y:y/h,w:length*4.84/w,
-        h:area/(n*length*.84*h),confidence,tilt,mirrored,lights:n}
+      let lights=n,conflict=false
+      for(let k=0;k<5;k++)if(!(seen&(1<<k))){
+        const found=verifyLamp(raw,w,h,x+vx*(k-2),y+vy*(k-2),vx,vy,order[k])
+        if(found>0)lights++
+        if(found<0)conflict=true
+      }
+      const width=length*4.84/w
+      // Three real measurements may continue a recent confirmed track.
+      // Never infer a position from the prior alone or start from a triple.
+      if(lights===3){
+        if(!prior||conflict||err>.23||prior.mirrored!==mirrored||
+           !(width/prior.w>.72&&width/prior.w<1.38)||
+           Math.abs(tilt-(prior.tilt||0))>.42||
+           !(Math.hypot(x-prior.x*w,y-prior.y*h)<min(.19*w,max(.055*w,5.5*length))))continue
+      }
+      const confidence=(lights===3?.81:lights===4?.90:.99)-err*.08-(lights-n)*.014
+      if(!best||confidence>best.confidence)best={x:x/w,y:y/h,w:width,
+        h:area/(n*length*.84*h),confidence,tilt,mirrored,lights}
     }
   }
   if(best)return new Map([[id,best]])

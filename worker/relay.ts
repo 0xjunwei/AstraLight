@@ -188,6 +188,19 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
        .bind(seq,frame,wrapped,now,room,writer,now,now-18000,seq).first()
     return saved?respond({ok:true}):lensGone()
   }
+  if(act==='credits'){
+    const {rev}=body
+    if(typeof host!=='string'||!/^[0-9a-f]{48}$/.test(host))return denied()
+    if(!Number.isSafeInteger(rev)||rev<1)return respond({ok:false})
+    // A manual ending and an automatic win share one immutable start time.
+    const row=await db.prepare(`UPDATE rooms SET drift=json_set(drift,'$.game.creditsAt',
+      COALESCE(json_extract(drift,'$.game.creditsAt'),?1))
+      WHERE code=?2 AND owner=?3 AND rev=?4 AND expires>?5
+      AND json_extract(drift,'$.game.visitAt') IS NOT NULL
+      RETURNING json_extract(drift,'$.game') AS game`)
+      .bind(now+1450,room,host,rev,now).first<{game:string}>()
+    return respond(row?{ok:true,rev,game:JSON.parse(row.game)}:{ok:false})
+  }
   if(act==='pursuit'){
     const {rev,seq,x,y,u,v,lock,live,finish}=body
     if(typeof host!=='string'||!/^[0-9a-f]{48}$/.test(host))return denied()
@@ -197,10 +210,13 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     // Freeze the ending on the first catch. Out-of-order tracking packets
     // cannot restart the video, replace the thief or survive a blackout.
     const state=JSON.stringify({seq,x,y,u,v,lock,live,at:now,finish:finish?now+1100:0})
-    const row=await db.prepare(`UPDATE rooms SET drift=json_set(drift,'$.game.chase',json(?1))
+    const row=await db.prepare(`UPDATE rooms SET drift=CASE WHEN ?7>0
+       THEN json_set(drift,'$.game.chase',json(?1),'$.game.creditsAt',?7)
+       ELSE json_set(drift,'$.game.chase',json(?1)) END
      WHERE code=?2 AND owner=?3 AND rev=?4 AND expires>?5
+     AND json_extract(drift,'$.game.creditsAt') IS NULL
      AND json_extract(drift,'$.game.chase.seq')<?6 AND json_extract(drift,'$.game.chase.finish')=0
-     RETURNING json_extract(drift,'$.game') AS game`).bind(state,room,host,rev,now,seq).first<{game:string}>()
+     RETURNING json_extract(drift,'$.game') AS game`).bind(state,room,host,rev,now,seq,finish?now+2000:0).first<{game:string}>()
     return respond(row?{ok:true,game:JSON.parse(row.game)}:{ok:false})
   }
   if(act==='visit'||act==='release'||act==='recall'){
@@ -228,7 +244,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
           '$.game.visitAt',?1,'$.game.target',?2,'$.game.side',?3,'$.game.releaseAt',0),'$.game.recalled'),
           json_object('game',json(?9)))
         WHERE code=?4 AND owner=?5 AND rev=?6 AND expires>?7
-        AND json_extract(drift,'$.game.chase') IS NULL
+        AND json_extract(drift,'$.game.chase') IS NULL AND json_extract(drift,'$.game.creditsAt') IS NULL
         AND (json_extract(drift,'$.game.visitAt')=0 OR
           (json_extract(drift,'$.game.releaseAt')>0 AND json_extract(drift,'$.game.releaseAt')+4200<=?7))
         AND EXISTS(SELECT 1 FROM phones WHERE room=?4 AND id=?2 AND touched>?8
@@ -241,17 +257,26 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       return result(await db.prepare(`UPDATE rooms SET drift=json_set(drift,
           '$.game.releaseAt',?1,'$.game.recalled',json('true'))
         WHERE code=?2 AND owner=?3 AND rev=?4 AND expires>?5
-        AND json_extract(drift,'$.game.visitAt')=?6 AND json_extract(drift,'$.game.releaseAt')=0
+        AND json_extract(drift,'$.game.visitAt')=?6 AND json_extract(drift,'$.game.releaseAt')=0 AND json_extract(drift,'$.game.creditsAt') IS NULL
         RETURNING json_extract(drift,'$.game') AS game`)
         .bind(now+850,room,conductor,rev,now,visitAt).first<{game:string}>())
     }
     if(now-visitAt<3000)return respond({ok:false})
     // Answer duplicate taps with the original release time and score.
     return result(await db.prepare(`UPDATE rooms SET drift=CASE WHEN json_extract(drift,'$.game.releaseAt')=0
-        THEN json_set(drift,'$.game.releaseAt',?1,'$.game.score',json_extract(drift,'$.game.score')+1)
+        THEN json_set(
+          CASE WHEN NOT EXISTS(
+            SELECT 1 FROM phones p WHERE p.room=rooms.code AND p.touched>?8
+            AND p.id!=json_extract(rooms.drift,'$.game.target')
+            AND COALESCE(json_extract(rooms.cues,'$."' || p.id || '"[0].scene.role'),'house')='house'
+            AND json_extract(rooms.drift,'$.delivered."' || p.id || '"') IS NULL
+          ) THEN json_set(drift,'$.game.creditsAt',?1+3500) ELSE drift END,
+          '$.delivered."' || CAST(json_extract(drift,'$.game.target') AS INTEGER) || '"',1,
+          '$.game.releaseAt',?1,'$.game.score',json_extract(drift,'$.game.score')+1)
         ELSE drift END
       WHERE code=?2 AND rev=?3 AND expires>?4
       AND json_extract(drift,'$.game.visitAt')=?5 AND json_extract(drift,'$.game.recalled') IS NULL
+      AND (json_extract(drift,'$.game.creditsAt') IS NULL OR json_extract(drift,'$.game.releaseAt')>0)
       AND (owner=?6 OR EXISTS(SELECT 1 FROM phones WHERE room=?2 AND token=?7
            AND touched>?8 AND id=json_extract(rooms.drift,'$.game.target')))
       RETURNING json_extract(drift,'$.game') AS game`)
@@ -270,7 +295,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===30?chaseClient:0)|(body.isHandset===true?handsetClient:0)|(body.verticalReady===true?verticalClient:0):0
+    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===31?chaseClient:0)|(body.isHandset===true?handsetClient:0)|(body.verticalReady===true?verticalClient:0):0
     const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
