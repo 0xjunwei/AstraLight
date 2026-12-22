@@ -183,7 +183,7 @@ select option{background:#101c37;color:#f6f9ff}
 @media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 <link rel="stylesheet" href="/director.css?v=23">
-<link rel="stylesheet" href="/sleigh.css?v=25">
+<link rel="stylesheet" href="/sleigh.css?v=26">
 </head>
 <body>
 <main>
@@ -241,8 +241,23 @@ select option{background:#101c37;color:#f6f9ff}
 <canvas id="overlay"></canvas><canvas id="cinema" hidden></canvas><video id="previewFilm" hidden playsinline muted preload="none" data-src="/tibo.mp4?v=24"></video>
 </div>
 <div id="gamePanel" hidden>
-<div class="strip"><div class="gameName"><img src="/sleigh.svg?v=8" alt=""><div><small>Interactive game</small><h2>Classic sleigh</h2></div></div>
+<div class="strip"><div class="gameName"><img src="/sleigh.svg?v=8" alt=""><div><small id="demoType">Interactive game</small><h2 id="demoTitle">Classic sleigh</h2></div></div>
 <strong id="gifts">0 gifts</strong></div>
+<div id="demoModes" role="group" aria-label="Choose a demo">
+<button id="mode-catch" aria-pressed="true">Game</button>
+<button id="mode-santa" aria-pressed="false">Original flight <span>16s</span></button>
+<button id="mode-film" aria-pressed="false">Tibo video <span>30s</span></button>
+</div>
+<div id="timedDemo" hidden>
+<p id="timedHelp"></p>
+<div class="row">
+<button id="timedPlay" class="gold">Play flight</button>
+<button id="timedPreview">Preview flight</button>
+<button id="timedStop" hidden class="danger">Stop playback</button>
+<span id="timedStatus"></span>
+</div>
+</div>
+<div id="gameBody">
 <div id="cast">
 <p>Select the stage screens from left to right. Each remaining phone gets a house.</p>
 <div class="row"><button id="autoStage" class="text">Auto select</button><span id="route"></span></div>
@@ -262,6 +277,7 @@ select option{background:#101c37;color:#f6f9ff}
 <label id="autoLabel"><input id="autoVisit" type="checkbox" checked> Camera visits</label>
 </div>
 <p id="gameHelp">Hold up a phone so the camera sees its house. Tap when Santa arrives.</p>
+</div>
 </div>
 <div id="piano" role="region" aria-labelledby="pianoTitle">
 <div class="strip"><h3 id="pianoTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16m6-16v16"/><path d="M9 4v9m6-9v9" stroke-width="4"/></svg>Room piano</h3>
@@ -292,7 +308,7 @@ select option{background:#101c37;color:#f6f9ff}
 <div class="strip"><small>✦ Christmas show</small><span id="ready"></span></div>
 <div class="row showControls">
 <div class="choices">
-<label><span>Show</span><select id="showKind" aria-label="Christmas show"><option value="catch" selected>Classic sleigh</option><option value="film">Tibo, Please! · 30s</option><option value="santa">Sleigh flight · 16s</option><option value="snow">Snowfall</option><option value="aurora">Northern lights</option><option value="lanterns">Lanterns</option><option value="fireworks">Fireworks</option><option value="lights">Bell wave</option></select></label>
+<label><span>Show</span><select id="showKind" aria-label="Christmas show"><option value="catch" selected>Classic sleigh · Game</option><option value="santa">Classic sleigh · 16s</option><option value="film">Tibo, Please! · 30s</option><option value="snow">Snowfall</option><option value="aurora">Northern lights</option><option value="lanterns">Lanterns</option><option value="fireworks">Fireworks</option><option value="lights">Bell wave</option></select></label>
 <label id="layoutLabel"><span>Phone layout</span><select id="layout" aria-label="Phone arrangement"><option value="auto">Auto layout</option><option value="row">One row</option><option value="stack">Stacked</option><option value="grid">Grid</option></select></label>
 </div>
 <div class="options">
@@ -324,7 +340,10 @@ select option{background:#101c37;color:#f6f9ff}
 </section>
 <section id="deck" aria-label="Director cues">
 <div class="strip"><h2 id="deckTitle">Show cues</h2><label><input type="checkbox" checked id="deckSound"> Phone audio</label></div>
-<button id="cue-catch"><img src="/sleigh.svg?v=8" alt="">Classic sleigh <span>PLAY</span></button>
+<div id="sleighDeck">
+<button id="cue-catch"><img src="/sleigh.svg?v=8" alt="">Classic sleigh <span>GAME</span></button>
+<button id="cue-santa" aria-pressed="false"><img src="/sleigh.svg?v=8" alt="">Classic sleigh <span>FLIGHT · 16s</span></button>
+</div>
 <div id="cueGrid"><button id="cue-lights" style="--hue:#ffda84" aria-pressed="false"><svg viewBox="0 0 56 52" aria-hidden="true" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M10 36Q17 32 17 22C17 5 39 5 39 22Q39 32 46 36ZM23 41Q28 49 33 41M28 10V6M10 12L6 17M46 12L50 17"/></svg>Jingle Bells</button>
 <button id="cue-fireworks" style="--hue:#ff96ba" aria-pressed="false"><svg viewBox="0 0 56 52" aria-hidden="true" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M27.8 21.0L39.0 21.0"/><path d="M27.2 23.5L37.3 28.4"/><path d="M25.6 25.5L32.6 34.3"/><path d="M23.3 26.6L25.8 37.6"/><path d="M20.7 26.6L18.2 37.6"/><path d="M18.4 25.5L11.4 34.3"/><path d="M16.8 23.5L6.7 28.4"/><path d="M16.2 21.0L5.0 21.0"/><path d="M16.8 18.5L6.7 13.6"/><path d="M18.4 16.5L11.4 7.7"/><path d="M20.7 15.4L18.2 4.4"/><path d="M23.3 15.4L25.8 4.4"/><path d="M25.6 16.5L32.6 7.7"/><path d="M27.2 18.5L37.3 13.6"/><path d="M46.4 33.0L53.0 33.0"/><path d="M45.6 35.2L50.7 39.4"/><path d="M43.6 36.3L44.7 42.8"/><path d="M41.3 35.9L38.0 41.7"/><path d="M39.8 34.2L33.6 36.4"/><path d="M39.8 31.8L33.6 29.6"/><path d="M41.3 30.1L38.0 24.3"/><path d="M43.6 29.7L44.7 23.2"/><path d="M45.6 30.8L50.7 26.6"/><path d="M22 31Q21 39 13 46M31 19L32 19"/></svg>Fireworks</button>
 <button id="cue-film" style="--hue:#ffae8b" aria-pressed="false"><svg viewBox="0 0 56 52" aria-hidden="true" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"><rect x="6" y="9" width="44" height="34" rx="7"/><path d="M23 18L36 26L23 34Z" fill="currentColor"/><path d="M13 5V14M43 5V14M13 38V47M43 38V47"/></svg>Tibo, Please!</button>
@@ -387,5 +406,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=25"></script>
+<script type="module" src="/host.js?v=26"></script>
 </body></html>

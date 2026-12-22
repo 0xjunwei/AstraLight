@@ -1,4 +1,4 @@
-import {createSleigh} from './catch-desk.js?v=25'
+import {createSleigh} from './catch-desk.js?v=26'
 import {audience,crowdScore} from './director.js?v=23'
 import {playFilm,filmLength,filmSpeaker} from './film.js?v=24'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
@@ -35,7 +35,7 @@ let clients=[], selected=0, color=colors.gold, task=0, busy=false, drawing=false
 let stream, flash=0, listKey='', selectedSource, sending=false
 let gameDesk
 let directing=false,deckColor='#ffce54',cueName='',clock=null
-const showKeys=['lights','fireworks','film','snow','aurora','lanterns']
+const showKeys=['santa','lights','fireworks','film','snow','aurora','lanterns']
 const say=s=>$('hint').textContent=s
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const num=n=>'#'+n
@@ -285,7 +285,7 @@ async function run(action,local=false) {
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
 }
 function render(){
- gameDesk?.setup(busy)
+ gameDesk?.setup(busy,cueName)
  if(directing)updateDeck()
  keyboard.render(clients,(busy&&!exploring)||drawing,!!selected)
  showInfo()
@@ -911,7 +911,7 @@ function stopTheatre(){
  $('stopShow').hidden=true
  $('showProgress').style.width='0'
 }
-const showTitles={film:'Tibo, Please!',santa:'Sleigh flight',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
+const showTitles={film:'Tibo, Please!',santa:'Classic sleigh',snow:'Snowfall',lights:'Bell wave',aurora:'Northern lights',lanterns:'Lanterns',fireworks:'Fireworks'}
 function gapMode(){
  if($('showKind').value==='lights')return 'touch'
  return $('gaps').value==='custom'?Number($('gapSize').value)/100:$('gaps').value||'auto'
@@ -1012,7 +1012,7 @@ $('showKind').onchange=()=>{
  if($('showKind').value==='film')api('prepareFilm').catch(fail)
  const {rate,density}=tuning($('showKind').value)
  $('rate').value=rate*100;$('density').value=density*100
- showInfo()
+ render()
 }
 $('checkPhones').onclick=()=>{
  const box=arrange(clients,pins,showLayout(),$('showKind').value,gapMode())
@@ -1038,6 +1038,7 @@ function startPerformance(local,explore=false,quick=false){
  const title=showTitles[kind],movie=kind==='film',duration=movie?filmLength:16000
  run(async t=>{
    cueName=kind
+   gameDesk?.setup(busy,cueName)
    // The director can start instantly without a full scan. Preserve all
    // existing pins, but never mix incompatible crops in a single wall.
    const fixed=quick && !explore && (clients.length>16 || ids().some(id=>!pins.has(id)))
@@ -1183,6 +1184,17 @@ function startPerformance(local,explore=false,quick=false){
 $('explore').onclick=()=>startPerformance(false,true)
 $('playShow').onclick=()=>startPerformance(false)
 $('previewShow').onclick=()=>startPerformance(true)
+function demoPlayback(local){
+ if(busy)return
+ startPerformance(local,false,true)
+ $('stage').scrollIntoView?.({block:'nearest'})
+}
+$('timedPreview').onclick=()=>demoPlayback(true)
+$('timedPlay').onclick=()=>demoPlayback(false)
+$('timedStop').onclick=()=>{
+ if(!$('stopShow').hidden)$('stopShow').onclick()
+ else blackout()
+}
 
 // Only draw geometric symbols on the scan report. No photographic pixels.
 function diagrams(group,stages,frames,w,h,found){

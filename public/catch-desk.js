@@ -32,13 +32,38 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
      $('roles').append(b)
    }
  }
- function setup(busy){
-   const s=session
-   const open=!!s||($('showKind').value==='catch'&&!busy)
+ const modes=['catch','santa','film']
+ function setup(busy,cue){
+   const s=session,kind=$('showKind').value
+   const timed=kind==='santa'||kind==='film',movie=kind==='film'
+   const open=!!s||modes.includes(kind)&&(!busy||timed&&cue===kind)
    $('gamePanel').hidden=!open
-   $('sleighButton').disabled=busy&&!s
+   $('sleighButton').disabled=busy&&!open
    $('cue-catch').disabled=busy
    if(!open)return
+   for(const key of modes){
+     const button=$('mode-'+key)
+     button.disabled=busy
+     button.setAttribute('aria-pressed',String(key===kind))
+   }
+   $('gameBody').hidden=$('gifts').hidden=timed
+   $('timedDemo').hidden=!timed
+   label($('demoTitle'),movie?'Tibo, Please!':'Classic sleigh')
+   label($('demoType'),movie?'Music video':timed?'Original animation':'Interactive game')
+   if(timed){
+     const n=phones().length, media=movie?'video':'flight'
+     $('timedPlay').hidden=$('timedPreview').hidden=busy
+     $('timedPlay').disabled=!n
+     $('timedStop').hidden=!busy
+     label($('timedPlay'),'Play '+media)
+     label($('timedPreview'),'Preview '+media)
+     label($('timedHelp'),movie?'The 30-second MP4 plays across all screens with its original soundtrack.':
+       'The original 16-second sleigh flies across every screen. No houses or taps needed.')
+     const detail=movie?phones().filter(p=>p.filmReady).length+' / '+n+' video ready':
+       phones().every(p=>pins.has(p.id))?'Camera order':'Join order · Quick scan to map'
+     label($('timedStatus'),busy?$('hint').textContent:!n?'Silent preview on this laptop':detail)
+     return
+   }
    $('cast').hidden=$('launchGame').hidden=$('practice').hidden=!!s
    $('visits').hidden=$('stopGame').hidden=$('openStage').hidden=!s
    $('autoLabel').hidden=!camera()||!!s?.local
@@ -231,12 +256,16 @@ export function createSleigh({phones,pins,now,camera,read,send,api,run,current,b
    $('monitor').classList.remove('gameRunning')
    session=null
  }
- function select(){
-   if(!session){$('showKind').value='catch';$('showKind').onchange();render()}
-   $('gamePanel').scrollIntoView?.({block:'center',behavior:'smooth'})
+ function select(kind='catch'){
+   if(!session&&$('showKind').value!==kind){
+     $('showKind').value=kind
+     $('showKind').onchange()
+   }
+   $('gamePanel').scrollIntoView?.({block:'nearest'})
  }
  $('autoStage').onclick=()=>{manual=null;listKey='';render()}
- $('sleighButton').onclick=select
+ for(const kind of modes)$('mode-'+kind).onclick=()=>select(kind)
+ $('sleighButton').onclick=()=>select(modes.includes($('showKind').value)?$('showKind').value:'catch')
  $('cue-catch').onclick=()=>{select();begin(!players().length)}
  $('launchGame').onclick=()=>begin(false)
  $('practice').onclick=()=>begin(true)

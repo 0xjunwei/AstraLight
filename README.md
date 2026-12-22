@@ -20,11 +20,19 @@ Santa circles the stage until someone raises a phone. The camera reads the colou
 4. Choose **Start game**, then **Stage view** to fill the conductor window with the sleigh. **Back to desk** restores the controls without interrupting a delivery. With **Camera visits** enabled, hold one house near either end of the stage. Face the whole screen toward the camera, keep its windows level and tilt it slightly to avoid glare. If detection misses, move closer or click the numbered **House** button on the conductor to send Santa manually. Manual visits work without a camera.
 5. With several phones visible, the nearest house to either end of the stage gets the visit. The others wait while they stay in view. When Santa lands, choose **Tap to drop the gift** on the chosen phone. The host can also choose **Drop gift**. If the phone disconnects, **Call Santa back** returns him without scoring. When the house reappears, lower the phone out of view for two seconds before raising it again. Choose **Stop game** or press **Esc** to finish.
 
+### Compare both Classic sleigh demos
+
+Use the switch below Room view. The room, camera, numbered devices and chosen stage roles stay available between runs.
+
+- **Game** keeps Santa circling until a house comes into view. Choose **Stop game** before switching.
+- **Original flight · 16s** uses every display for one continuous, timed animation with travelling bells. Choose **Preview flight** for a silent rehearsal or **Play flight** to send it to the screens. A complete Quick scan uses the measured layout. Otherwise the shortcut uses join order.
+- **Tibo video · 30s** plays the separate MP4. Wait for the video-ready count before choosing **Play video**.
+
 ## Director mode
 
-Choose **Director mode** in the conductor header. Use **Classic sleigh** for the game or pick one of six timed shows. Without participants, these controls run silent rehearsals or previews. **Blackout** or Esc stops playback. The receipt counter tracks which devices acknowledged a cue. Check sound and picture separately.
+Choose **Director mode** in the conductor header. Choose **Classic sleigh GAME** or **Classic sleigh FLIGHT** directly, or pick another show. Without participants, these controls run silent rehearsals or previews. **Blackout** or Esc stops playback. The receipt counter tracks which devices acknowledged a cue. Check sound and picture separately.
 
-- **Tibo, Please!** is a 30-second Christmas video. Scan first for a shared wall and keep the screens still during playback. **Fit whole video** preserves the outer edges and leaves extra space dark. Uncheck it for a closer crop. Physical gaps can hide content. The 16-second animated ride is available separately as **Sleigh flight**.
+- **Tibo, Please!** is a 30-second Christmas video. Scan first for a shared wall and keep the screens still during playback. **Fit whole video** preserves the outer edges and leaves extra space dark. Uncheck it for a closer crop. Physical gaps can hide content. The 16-second animated ride is available separately as **Classic sleigh · 16s**.
 - Only selecting the movie triggers a download of the 5.6 MB, 960 × 540 H.264 video with the original AAC track intact. Wait for the video ready count before starting. The phones use a shared start time and play at normal speed without repeated seeks. One sound-enabled phone plays the song by default to avoid echoes. Choose **Sound on all phones** to opt into multiple speakers. A browser may require a tap for video sound. The conductor stays silent. The local server redirects the clip request to the live site unless you supply your own copy at `public/tibo.mp4`. Video credit from the source metadata is *Tibo, Please!* with vocals by CHiAKi (DiffSinger).
 - **Jingle Bells** launches a timed 16-second light and music sequence. Turn on **Phone audio** before starting. Use the piano keys or mapped phone targets for individual notes.
 - **Ripple** sends colour outward from the centre. The arrows sweep across the room. Choose a colour and click a group or **Light all**. Groups use the camera order where available and assign unscanned phones by join order. Each phone plays its assigned sequence locally.
@@ -41,7 +49,7 @@ After a scan, the conductor tunes phones from left to right. On four phones the 
 - Only the selected phone sounds. If it is muted, tap the display, select **Test sound** and check media volume. Refresh and rejoin any phone marked **Refresh**.
 - **Explore scene** keeps a picture show running without the automatic soundtrack. Moving a display pans its picture. Only intentional key presses or clicks play notes. Keep at least two stationary displays in view to help distinguish camera shake from a moving display. With one phone, a textured background helps.
 - **Tabletop lock** under Room view keeps each phone on its original part of the picture even while you move the camera. The animation and piano stay live. Switch it off to let individual displays pan again.
-- For the 16-second show, choose **Sleigh flight** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
+- For the 16-second show, choose **Classic sleigh · 16s** and **Play on phones**. Both the timed show and **Explore scene** use screen edges by default. Leave **Use corner dots for tracking** off for a clean picture. If glare, fast motion or low contrast makes the edges hard to follow, stop the show, enable that option and play again.
 
 ## Sleigh flight · make the bells travel
 

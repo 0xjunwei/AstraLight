@@ -1,8 +1,9 @@
-#sleighButton,#cue-catch{background:linear-gradient(120deg,#3c1f38,#232446);border-color:#986277;color:#ffdf91}
-#sleighButton:hover,#cue-catch:hover{border-color:#ffcb72}
-#cue-catch{display:flex;gap:12px;font-size:16px;justify-content:center;align-items:center;min-height:56px}
-#cue-catch img{width:74px}
-#cue-catch span{font-size:11px;letter-spacing:1.5px;color:#9cebdc}
+#sleighButton,#cue-catch,#cue-santa{background:linear-gradient(120deg,#3c1f38,#232446);border-color:#986277;color:#ffdf91}
+#sleighButton:hover,#cue-catch:hover,#cue-santa:hover{border-color:#ffcb72}
+#sleighDeck{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#sleighDeck button{display:flex;flex-direction:column;gap:3px;font-size:14px;justify-content:center;align-items:center;min-height:78px;padding:6px}
+#sleighDeck img{width:68px}
+#sleighDeck span{font-size:11px;letter-spacing:1.5px;color:#9cebdc}
 #gamePanel{border:1px solid #485579;border-radius:16px;background:radial-gradient(ellipse at 98% 0,#41244299,transparent 60%),linear-gradient(135deg,#132a47,#131c36);margin:14px 0 10px;padding:15px 17px}
 #gamePanel p,#gameLine{font-size:14px;color:#d6e0f4;line-height:1.45;margin:9px 0}
 #gamePanel small{font-size:11px;letter-spacing:1.7px;color:#90eddf}
@@ -50,3 +51,11 @@ body:has(#stage.spotlight){overflow:hidden}
 #stageHud strong,#stageHud button{color:#fff4da;border:1px solid #fff2bc4d;border-radius:99px;background:#041630cc;box-shadow:0 3px 12px #050c1a40;padding:.58em 1em;min-height:0;font-size:clamp(12px,1.15vw,18px)}
 #stageHud strong{color:#ffdc84;font-variant-numeric:tabular-nums}
 #stageHud button:hover{background:#2e4165}
+#demoModes{display:flex;gap:4px;margin:12px 0 10px;background:#080f23aa;border:1px solid #34425e;border-radius:13px;padding:4px}
+#demoModes button{flex:1 1 auto;background:none;border:1px solid transparent;color:#c4d0e7;min-height:36px;line-height:1.3;padding:7px 8px}
+#demoModes button span{font-size:12px;opacity:.85;margin-left:3px;font-variant-numeric:tabular-nums}
+#demoModes button[aria-pressed=true]{opacity:1;background:#283857;border-color:#53688d;color:#ffe39c}
+#demoModes button[aria-pressed=false]:enabled:hover{color:white;background:#1a2846}
+#timedStatus{color:#99e7e4;font-size:14px;font-variant-numeric:tabular-nums}
+#timedDemo p{margin:7px 0 12px}
+@media(max-width:640px){#demoModes button{padding:6px 4px;font-size:13px}#demoModes button span{display:block;margin:0}}
