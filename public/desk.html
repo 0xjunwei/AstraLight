@@ -306,7 +306,7 @@ select option{background:#101c37;color:#f6f9ff}
 <dialog id="testSheet">
 <div class="strip"><h2 id="testName">Test frames</h2><button onclick="this.closest('dialog').close()">Close</button></div>
 <canvas id="testFrames"></canvas>
-<div class="strip"><p>Only on this device. The next test replaces these frames.</p><button id="deleteTest">Delete frames</button></div>
+<div class="strip"><p>Frames stay in this tab until you refresh, delete them or capture a new test.</p><button id="saveTest">Save PNG</button><button id="deleteTest">Delete frames</button></div>
 </dialog>
 <dialog id="audit">
 <div class="strip"><h2>Review the scan</h2><button onclick="this.closest('dialog').close()">Close</button></div>
@@ -328,5 +328,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=15"></script>
+<script type="module" src="/host.js?v=18"></script>
 </body></html>

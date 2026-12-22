@@ -52,8 +52,7 @@
     .choice {display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;color:#e9e3ce;font-size:15px}
     #soundChoice {accent-color:var(--gold);height:18px;width:18px}
     .choice + #join{margin-top:14px}
-    #light footer {visibility:hidden;opacity:0;transition:opacity .14s ease;background:#091326ed;color:white;padding:4px 6px;border-radius:18px;gap:2px;flex-wrap:wrap}
-    #light.controls footer,#light:focus-visible footer {visibility:visible;opacity:1}
+    #light footer {background:#091326ed;color:white;padding:4px 6px;border-radius:18px;gap:2px;flex-wrap:wrap}
     #light footer button{background:none;color:white;font-size:14px;border:0;padding:0 9px;min-height:44px}
     #light footer #mute{color:var(--gold)}
     #light footer #expand{color:var(--cyan)}
@@ -113,7 +112,7 @@
       </svg>
       <p class="room">Room <strong id="code"></strong></p>
       <h1>Be part of<br><span>the light show.</span></h1>
-      <p class="instructions">Keep this page open and your screen awake. Face the host’s camera. Tap the colour to show controls.</p>
+      <p class="instructions">Keep this page open and your screen awake. Face the host’s camera. Tap the display to show controls briefly.</p>
       <p id="notice" role="alert" hidden></p>
       <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · a sample plays on join</label>
       <button id="join" type="button">Join the lights</button>
@@ -126,14 +125,14 @@
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
     <div id="tone"><strong id="toneName"></strong><span id="tonePhone"></span></div>
-    <footer><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
+    <footer hidden id="tray"><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
     import {speaker} from './phone-audio.js?v=16';
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {animateScene} from './scene.js?v=15';
+    import {animateScene} from './scene.js?v=18';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
     const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
@@ -181,8 +180,8 @@
     const soundReady=()=>!!active && $('soundChoice').checked && (mediaReady || (!mediaPending && audioCtx?.state==='running'));
     function controls(visible=true) {
       clearTimeout(hideTimer);
-      $('light').classList.toggle('controls',visible);
-      if(visible) hideTimer=setTimeout(()=>controls(false),3600);
+      $('tray').hidden=!visible;
+      if(visible)hideTimer=setTimeout(()=>controls(false),2600);
     }
     function updateSound() {
       $('mute').textContent=soundReady()?'Mute bells':'Enable bells';
@@ -209,8 +208,8 @@
       clearTimeout(s.fade);
       s.fade=setTimeout(()=>tone.classList.remove('ringing'),440);
       if(!pianoReady()){
-        $('tonePhone').textContent+=' · Tap Test sound';
-        controls();
+        $('tonePhone').textContent+=' · Tap for sound';
+        if(!s.stopScene)controls();
         return;
       }
       if(audition){clearTimeout(audition);audition=null;if(!s.quiet)rewind()}
@@ -218,7 +217,7 @@
         const end=chime(audioCtx,midi,speaker(audioCtx));
         voices.add(end);
         setTimeout(()=>voices.delete(end),1200);
-      }catch{controls()}
+      }catch{if(!s.stopScene)controls()}
     }
     function stopAudio(s) {
       silenceKeys();
@@ -288,7 +287,7 @@
             return;
           }catch{}
         }
-        quiet();$('soundChoice').checked=false;s.quiet=null;s.route=null;updateSound();controls();
+        quiet();$('soundChoice').checked=false;s.quiet=null;s.route=null;updateSound();if(!s.stopScene)controls();
       };
       if(!mediaReady)return synth();
       // Reuse the music element that was played explicitly on Join. A late
@@ -344,7 +343,7 @@
           gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.46);
           ping.start();ping.stop(ctx.currentTime+.47);
           scheduleAudio(s);
-        }else controls();
+        }else if(!s.stopScene)controls();
       }
       if(!canUsePlayer)return fallback();
       rewind();player.muted=!!flight;mediaPending=true;mediaReady=false;
@@ -367,7 +366,7 @@
     $('expand').onclick=()=>{fullscreen();controls(false)};
     $('testBell').onclick=()=>{
       if(!active)return;
-      stopAudio(active);$('soundChoice').checked=true;unlock(active);controls();
+      stopAudio(active);$('soundChoice').checked=true;unlock(active);controls(false);
     };
     $('mute').onclick=()=>{
       if(!active)return;
@@ -377,12 +376,19 @@
       }else{
         $('soundChoice').checked=true;unlock(active);
       }
-      controls();
+      controls(false);
     };
     $('light').addEventListener('click',e=>{
-      if(e.target===$('light')||e.target===$('scene')||e.target.closest?.('#place'))controls(!$('light').classList.contains('controls'));
+      if(!e.target.closest?.('footer'))controls($('tray').hidden);
     });
-    $('light').addEventListener('focusin',e=>{if(e.target!==$('light'))controls()});
+    $('light').addEventListener('keydown',e=>{
+      if(e.key==='Escape')controls(false);
+      if(e.target===$('light')&&['Enter',' ','Tab'].includes(e.key)){
+        if(e.key!=='Tab')e.preventDefault();
+        controls(true);
+      }
+    });
+    $('tray').addEventListener('focusin',()=>controls(true));
     function runScene(s){
       const scene=s.cue?.steps?.[0]?.scene;
       if(!scene || document.hidden || s.stopScene || s.offline)return;
@@ -439,6 +445,7 @@
         stopShow(s);
         s.rev = data.rev;
         s.cue = data.cue;
+        if(s.cue?.steps?.[0]?.scene)controls(false);
         s.index = 0;
         s.start = s.cue?.start || received + s.offset;
         if (!s.cue?.steps.length) paint();
@@ -527,7 +534,7 @@
       $('welcome').hidden = true;
       $('light').hidden = false;
       $('status').textContent = 'Joining…';
-      controls();fullscreen();
+      controls(false);fullscreen();
       paint();
       keepAwake();
       s.watchdog = setTimeout(() => disconnected(s), 5000);

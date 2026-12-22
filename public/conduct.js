@@ -66,6 +66,43 @@ function spaceRows(box,rows,pins,gap){
 }
 
 
+// Work in units of the camera's width. Each measured rectangle is the
+// lit viewport, so the space outside it includes the bezel, phone case,
+// browser controls and any table visible between adjacent screens.
+function cameraLayout(screen,rows,pins){
+ const median=a=>a.sort((a,b)=>a-b)[a.length>>1]
+ const sizes=screen.map(p=>({...p,...pins.get(p.id)}))
+ if(sizes.some(b=>!Number.isFinite(b.w+b.h)||b.w<=0||b.h<=0))return
+ const camera=median(sizes.map(b=>b.aspect*b.h/b.w))
+ if(camera<.2||camera>5)return
+ // Correct a common camera roll using the top and bottom edges observed
+ // in the scan. Do not mistake staggered phone centres for a tilted room.
+ const angles=[]
+ for(const {corners} of sizes)if(corners){
+   for(const [l,r] of [[0,1],[3,2]]){
+     const a=corners[l],b=corners[r]
+     if(a&&b&&b[0]>a[0])angles.push(Math.atan2((b[1]-a[1])/camera,b[0]-a[0]))
+   }
+ }
+ const angle=angles.length>=2?median(angles):0
+ const c=Math.cos(angle),s=Math.sin(angle)
+ const rects=sizes.map(b=>{
+   // Width and height estimates can disagree slightly after pixel rounding.
+   // Fit one scale to both so that a circular burst stays circular.
+   const w=Math.sqrt(b.w*b.h*b.aspect/camera),h=w/b.aspect
+   return {id:b.id,w,h,x:c*b.x+s*b.y/camera-w/2,y:c*b.y/camera-s*b.x-h/2}
+ })
+ const left=Math.min(...rects.map(b=>b.x)),top=Math.min(...rects.map(b=>b.y))
+ const width=Math.max(...rects.map(b=>b.x+b.w))-left
+ const height=Math.max(...rects.map(b=>b.y+b.h))-top
+ const ratio=width/height
+ if(ratio<.04||ratio>32||!Number.isFinite(ratio))return
+ const positions=new Map(rects.map(b=>[b.id,{id:b.id,x:(b.x-left)/width,y:(b.y-top)/height,w:b.w/width,h:b.h/height,ratio}]))
+ const tiles=rows.flat().map(p=>positions.get(p.id))
+ if(tiles.some(b=>b.w<.0001||b.h<.0001))return
+ return {tiles,ratio,rows:rows.length,all:true,measured:true,physical:true}
+}
+
 export function arrange(phones,pins,layout,kind='',gap='touch'){
  const screen=phones.map((p,i)=>{
    const pin=pins.get(p.id)
@@ -93,6 +130,10 @@ export function arrange(phones,pins,layout,kind='',gap='touch'){
    }
    for(const row of rows)row.sort(across)
  }else rows.push(all?screen.sort(across):screen)
+ if(all && screen.length>1 && gap==='auto' && ['snow','fireworks','aurora','lanterns'].includes(kind)){
+   const physical=cameraLayout(screen,rows,pins)
+   if(physical)return physical
+ }
  if(kind!=='lights' && rows.length===1 && screen.length){
    // When we can see every screen, keep the camera's relative widths
    // and use each device's aspect ratio to remove camera foreshortening.

@@ -32,7 +32,7 @@ After a scan, the conductor tunes phones from left to right. On four phones the 
 
 With **Bells follow Santa** enabled, the screen under Santa’s body plays *Jingle Bells*. The reindeer can reach the next phone first. The track keeps time silently across physical gaps and the next speaker picks up mid-song. The camera and conductor stay silent. On a grid the sleigh changes direction on each row.
 
-1. Scan the displays. Leave **Screen gaps** on **Use camera** for measured edge spacing. Automatic gaps are capped at twice the average short edge to limit outliers. Missing measurements default to touching edges.
+1. Scan the displays. Leave **Screen gaps** on **Use camera** for measured edge spacing. Santa’s automatic gaps are capped at twice the average short edge to limit outliers. For Fireworks, Snowfall, Northern lights and Lanterns the camera maps each lit rectangle in two dimensions. This preserves different bezel widths, screen heights and offsets. Hold the camera square to the phones and rescan after changing orientation or browser chrome. Missing measurements default to touching edges.
 2. Choose **Silent preview**. The dark spaces represent the gaps. The gold outline shows which screen has the bells. If the spacing looks wrong, choose **Custom** to set a uniform gap as a percentage of the phones’ short edges, or **Touching** to close it.
 3. Choose **Play on phones**. For a static tabletop demo, enable **Tabletop lock**. A muted participant’s part stays silent. Timing may vary slightly with mobile latency and device audio output.
 
@@ -50,6 +50,12 @@ npm start
 ```
 
 Open [the local demo](http://127.0.0.1:3000) and create a room. Open the participant link in separate browser windows to test the relay. Restarting the server clears all rooms. The server listens on loopback only. Use the hosted demo for physical phones on different networks, since a phone cannot reach a laptop via its own loopback address. Camera access requires a secure context.
+
+## Check alignment
+
+Use **Quick scan** and **Screen gaps → Use camera**. Tap a participant display for the temporary volume and exit controls. The tray closes after 2.6 seconds or as soon as a scene starts.
+
+Optional **Capture test frames** keeps a contact sheet in the conductor tab, even when the camera stops. Choose **View test frames → Save PNG** before refreshing the tab or making another capture. **Delete frames** clears the in-tab copy. Only include people who agree to be photographed.
 
 ## How the picture moves
 

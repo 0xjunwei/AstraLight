@@ -180,7 +180,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    // Use one pixel scale in both directions. Browser chrome, rotation
    // and stale viewport reports may change the available height.
    const visibleH=original.ratio*original.w*height/base.width
-   view={...original,h:visibleH,y:original.y+(original.h-visibleH)*.4}
+   view={...original,h:visibleH,y:original.y+(original.h-visibleH)*(special?.5:.4)}
    if(special)return
    if(live){
      // Pad the panorama on both sides so even a full-width top phone can
@@ -215,9 +215,15 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    const mark=()=>{
      if(preview && original.tiles?.length>1){
        ctx.save();ctx.setTransform(1,0,0,1,0,0)
-       ctx.beginPath();ctx.rect(0,0,w,h)
+       // Use a union for the lit areas. Tiny overlaps due to camera
+       // rounding must not create false black seams in the preview.
+       ctx.globalCompositeOperation='destination-in'
+       ctx.beginPath()
        for(const b of original.tiles)ctx.rect(b.x*w,b.y*h,b.w*w,b.h*h)
-       ctx.fillStyle='#050a18';ctx.fill('evenodd')
+       ctx.fillStyle='#fff';ctx.fill()
+       ctx.globalCompositeOperation='destination-over'
+       ctx.fillStyle='#050a18';ctx.fillRect(0,0,w,h)
+       ctx.globalCompositeOperation='source-over'
        for(const b of original.tiles){
          const hot=onstage(original.passes?.[b.id],ms)
          ctx.lineWidth=hot?6:2;ctx.strokeStyle=hot?'#ffda74':'#92bcdf88'

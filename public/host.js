@@ -2,10 +2,10 @@ import {flightPlan,routeViews,onstage} from './flight.js?v=14'
 import {createKeyboard} from './keyboard.js?v=12'
 import {initLens} from './lens-host.js?v=11'
 import {detectBeacons,markerSize} from './beacons.js?v=13'
-import {roomMotion} from './room-motion.js?v=15'
+import {roomMotion} from './room-motion.js?v=18'
 import {snowMotion} from './snow-motion.js?v=13'
-import {arrange,rotatedPins,lightColour,scoreShow} from './conduct.js?v=14'
-import {animateScene} from './scene.js?v=15'
+import {arrange,rotatedPins,lightColour,scoreShow} from './conduct.js?v=18'
+import {animateScene} from './scene.js?v=18'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
@@ -381,10 +381,17 @@ function clearTest(){
  $('viewTest').hidden=true
 }
 $('viewTest').onclick=()=>$('testSheet').showModal()
+$('saveTest').onclick=()=>{
+ if(!sheet)return
+ const link=document.createElement('a')
+ link.download='AstraLights-'+sheet.label.replace(/[^a-z0-9]+/gi,'-')+'-'+Date.now()+'.png'
+ link.href=$('testFrames').toDataURL('image/png')
+ link.click()
+}
 $('deleteTest').onclick=()=>{clearTest();$('captureTest').checked=false;$('testSheet').close()}
 $('captureTest').onchange=()=>{
  if(!$('captureTest').checked)clearTest()
- else say('Up to six camera frames stay on this device. Untick to delete them.')
+ else say('Up to six frames stay in this tab. Save a PNG before refreshing. Untick to delete the frames.')
 }
 function recordTest(label,caption,reset=false){
  if(!$('captureTest').checked || !stream || !frameReady() || !frameWidth())return
@@ -436,7 +443,7 @@ const lens=initLens(access,qr,next=>{
 $('phoneCamera').onclick=()=>{stopCam();lens.start()}
 function stopCam(){
  endSharing?.()
- clearTest()
+ // Keep the opted-in contact sheet in this tab until deletion or refresh.
  $('captureTest').checked=false
  if($('track').checked)blackout()
  if(stream&&!remote)stream.getTracks().forEach(track=>track.stop())
@@ -865,6 +872,10 @@ $('density').oninput=$('rate').oninput=()=>{
 }
 function explainGaps(box){
  if(gapMode()!=='auto'||box.tiles.length<2)return
+ if(box.physical){
+   $('gapInfo').textContent='Using scanned screen edges, including bezel gaps and height differences.'
+   return
+ }
  $('gapInfo').textContent=box.measured?box.spaces+(box.spaces===1?' gap':' gaps')+' in the preview · Use Custom to fine-tune the spacing.':'Scan the screens to measure gaps, or choose Custom.'
 }
 function showInfo(){

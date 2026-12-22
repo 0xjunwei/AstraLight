@@ -1,7 +1,7 @@
 import {followEdges} from './edges.js?v=15'
 import {stableMap} from './stability.js?v=15'
 import {detectBeacons} from './beacons.js?v=13'
-import {arrange,rotatedPins} from './conduct.js?v=14'
+import {arrange,rotatedPins} from './conduct.js?v=18'
 
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
 const round=x=>Math.round(x*10000)/10000
