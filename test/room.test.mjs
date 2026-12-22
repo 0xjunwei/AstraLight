@@ -66,8 +66,8 @@ test('pre-compression corner detection follows a moving screen',()=>{
  const w=640,h=360
  for(const dx of [0,66]){
    const data=new Uint8ClampedArray(w*h*4)
-   for(const x of [115+dx,185+dx])for(const y of [65,235]){
-     for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++)if(i*i+j*j<=56)data.set([236,9,211,255],4*((y+j)*w+x+i))
+   for(const x of [108+dx,192+dx])for(const y of [58,242]){
+     for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++)if(i*i+j*j<=18)data.set([236,9,211,255],4*((y+j)*w+x+i))
    }
    const dots=centres(data,w,h),screens=[{id:1,aspect:500,tag:0}]
    assert.equal(dots.length,4)
@@ -75,4 +75,51 @@ test('pre-compression corner detection follows a moving screen',()=>{
    assert.deepEqual(found,detectBeacons(data,w,h,screens))
    assert.ok(Math.abs(found.get(1).x*w-(150+dx))<2)
  }
+})
+
+test('notes reach only their intended display and expire on blackout',async t=>{
+ const send=setup(t)
+ const {room,host}=await send('create')
+ const a={room,token:'1'.repeat(32),seen:0,piano:true},b={...a,token:'2'.repeat(32),piano:false}
+ const {id}=await send('join',a)
+ const other=await send('join',b)
+ const strike={room,host,id,midi:60,rev:0,at:Date.now()}
+ await send('strike',{...strike,host:null},403)
+ await send('strike',{...strike,midi:160},400)
+ assert.equal((await send('strike',{...strike,at:Date.now()-5000})).ok,false)
+ assert.equal((await send('strike',strike)).piano,1)
+ assert.equal((await send('strike',{...strike,midi:64})).ok,true)
+ const poll=await send('poll',a)
+ assert.equal(poll.rev,0)
+ assert.deepEqual(poll.notes.map(n=>n.midi),[60,64])
+ assert.equal((await send('poll',b)).notes,undefined)
+ assert.equal((await send('strike',{...strike,id:other.id})).piano,0)
+ for(let i=0;i<14;i++)await send('strike',strike)
+ assert.equal((await send('poll',a)).notes.length,10)
+ await send('paint',{room,host,delay:0,cues:{}})
+ assert.equal((await send('strike',strike)).ok,false)
+ assert.deepEqual((await send('poll',a)).notes,[])
+ await send('sleep',a)
+ assert.equal((await send('strike',{...strike,rev:1})).ok,false)
+})
+test('explore stays interactive past 16 seconds and a note does not reset the crop',async t=>{
+ const send=setup(t),{room,host}=await send('create')
+ const a={room,token:'3'.repeat(32),piano:true}
+ const {id}=await send('join',a)
+ const scene={kind:'snow',live:true,explore:true,tag:0,x:0,y:0,w:1,h:1,ratio:.5}
+ const cues={[id]:[{at:0,color:'#030710',mark:false,scene}]}
+ const {rev}=await send('paint',{room,host,delay:900,cues})
+ const orig=Date.now
+ try{
+   Date.now=()=>orig()+30000
+   const join=await send('join',a)
+   assert.equal(join.cue.steps[0].scene.explore,true)
+   const view=[0,0,1,1,.5,.35,-.2]
+   assert.equal((await send('window',{room,host,rev,views:{[id]:view}})).ok,true)
+   await send('strike',{room,host,id,midi:64,rev,at:Date.now()})
+   const reply=await send('poll',{...a,seen:rev})
+   assert.deepEqual(reply.drift,view)
+   assert.equal(reply.notes[0].midi,64)
+   assert.equal(reply.cue,undefined)
+ }finally{Date.now=orig}
 })

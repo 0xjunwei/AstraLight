@@ -1,4 +1,5 @@
-import {detectBeacons} from './beacons.js?v=11'
+import {roomReference} from './stability.js?v=12'
+import {detectBeacons} from './beacons.js?v=12'
 import {arrange} from './conduct.js?v=9'
 
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
@@ -8,10 +9,11 @@ const signature=group=>group.map(p=>p.id+'@'+p.aspect).join(',')
 // Initial camera centres register the shared picture. Do not recalculate
 // its origin, width or row breaks when a participant simply moves.
 export function roomMotion(initial,tiles,pins,layout,kind,send){
+ const cameraShift=roomReference()
  const held=new Set(),tracks=new Map(),anchors=new Map(),members=new Map()
  for(const p of initial){
    anchors.set(p.id,{...pins.get(p.id)})
-   members.set(p.id,p.tag)
+   members.set(p.id,{tag:p.tag,dot:p.dot,legacy:p.legacy})
    tracks.set(p.id,{...pins.get(p.id),miss:0})
  }
  let offsets={},key=signature(initial),dirty=false,busy=false,last=-1000,issue=false,scale
@@ -31,7 +33,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
  }
  calibrate()
  function sample(data,w,h,time,clients,measurement){
-   const group=clients.filter(p=>members.has(p.id)).map(p=>({...p,tag:members.get(p.id)}))
+   const group=clients.filter(p=>members.has(p.id)).map(p=>({...p,...members.get(p.id)}))
    const nextKey=signature(group)
    if(group.length && key!==nextKey){
      key=nextKey
@@ -39,6 +41,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
      calibrate();dirty=true
    }
    const updates=detectBeacons(data,w,h,group,measurement)
+   const [camX,camY]=cameraShift(data,w,h,anchors)
    const visible=new Set(group.map(p=>p.id))
    for(const id of held)if(!visible.has(id))held.delete(id)
    for(const b of tiles){
@@ -60,20 +63,27 @@ export function roomMotion(initial,tiles,pins,layout,kind,send){
      const point={...m,x:p.x+(m.x-p.x)*gain,y:p.y+(m.y-p.y)*gain}
      held.delete(id);tracks.set(id,{...point,miss:0});pins.set(id,point)
      const ref=anchors.get(id)
-     const move=[round((point.x-ref.x)*scale[0]),round((point.y-ref.y)*scale[1])]
+     // Track the physical box in camera coordinates, then move only this
+     // display's crop by its displacement relative to the background.
+     const deltaX=point.x-ref.x-camX,deltaY=point.y-ref.y-camY
+     const move=[round(Math.abs(deltaX)<.003?0:deltaX*scale[0]),round(Math.abs(deltaY)<.004?0:deltaY*scale[1])]
      const prev=offsets[id]||[0,0]
      if(Math.abs(move[0]-prev[0])>.013*b.w||Math.abs(move[1]-prev[1])>.013*b.h){
        offsets[id]=move;dirty=true
      }
    }
-   if(group.length && !busy && dirty && time-last>144){
+   if(group.length && !busy && dirty && time-last>95){
      // Send the crop and motion together to avoid a layout packet
      // overwriting a newer movement packet while a phone rotates.
      const views={}
      for(const b of tiles){
        let [dx,dy]=offsets[b.id]||[0,0]
-       dx=Math.max(-b.x-.65*b.w,Math.min(1-b.x-.35*b.w,dx))
-       dy=Math.max(-b.y-.32*b.h,Math.min(1-b.y-.68*b.h,dy))
+       if(kind==='snow'){
+         dx=Math.max(-2,Math.min(2,dx));dy=Math.max(-2,Math.min(2,dy))
+       }else{
+         dx=Math.max(-b.x-.65*b.w,Math.min(1-b.x-.35*b.w,dx))
+         dy=Math.max(-b.y-.44*b.h,Math.min(1-b.y-.56*b.h,dy))
+       }
        views[b.id]=[b.x,b.y,b.w,b.h,b.ratio,dx,dy]
      }
      busy=true;dirty=false;last=time

@@ -1,20 +1,26 @@
 // Corner lights are drawn in display space, outside the moving scene's
 // transform. Opposite corners match. The two diagonals encode 16 IDs.
 const colors=['#ec09d3','#08e635','#08dbee','#f62b06']
-const inset=.147,diameter=.151
+const inset=.075,diameter=.086
+// Keep about five sampled pixels across a marker. Large, close-up screens
+// need much less of the image for tracking than distant ones do.
+export function markerSize(pin,width,height){
+ const short=Math.min(pin?.w*width,pin?.h*height)
+ return short>0?Math.max(38,Math.min(86,Math.ceil(5000/short))):86
+}
 // Use red before cyan for a three-phone demo. Cyan has lower contrast
 // against the brightest parts of Snowfall.
 function pair(tag){
  const k=tag===2?3:tag===3?2:tag
  return [k%4,(k%4+(k>>2))%4]
 }
-export function drawBeacons(c,w,h,k){
+export function drawBeacons(c,w,h,k,dot){
  if(!Number.isInteger(k))return
- const short=Math.min(w,h),d=short*inset,r=short*diameter/2
+ const short=Math.min(w,h),d=short*inset,r=short*(dot?dot/1000:diameter)/2
  const [a,b]=pair(k)
  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=1
  for(const [x,y,i] of [[d,d,a],[w-d,d,b],[w-d,h-d,a],[d,h-d,b]]){
-   c.beginPath();c.arc(x,y,1.65*r,0,Math.PI*2);c.fillStyle='#03061b';c.fill()
+   c.beginPath();c.arc(x,y,1.46*r,0,Math.PI*2);c.fillStyle='#03061b';c.fill()
    c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=colors[i];c.fill()
  }
  c.restore()
@@ -71,11 +77,12 @@ export function detectBeacons(data,w,h,screens,measurement){
  if((!measurement&&data?.length!==w*h*4)||!screens.length)return found
  const dots=measurement?.dots??centres(data,w,h),bins=colors.map((_,i)=>dots.filter(p=>p.k===i))
  const matches=[]
- for(const {id,tag,aspect} of screens){
+ for(const {id,tag,aspect,dot,legacy} of screens){
+   const edge=legacy ? .147:inset,diam=legacy ? .151:dot?dot/1000:diameter
    if(!Number.isInteger(tag))continue
    const [a,b]=pair(tag)
    const ratio=(aspect||500)/1000
-   const aw=Math.max(1,ratio)-2*inset,ah=Math.max(1,1/ratio)-2*inset
+   const aw=Math.max(1,ratio)-2*edge,ah=Math.max(1,1/ratio)-2*edge
    const diag=Math.hypot(aw,ah)
    const options=[]
    for(let sign of [1,-1]){
@@ -83,7 +90,7 @@ export function detectBeacons(data,w,h,screens,measurement){
      for(const p of ends)for(const q of ends){
        if(q===p||q.d>p.d*1.9||p.d>q.d*1.9)continue
        const dx=q.x-p.x,dy=q.y-p.y
-       const size=Math.hypot(dx,dy)/diag,d=size*diameter
+       const size=Math.hypot(dx,dy)/diag,d=size*diam
        if(d<2 || Math.abs(p.d-d)>d*.65||Math.abs(q.d-d)>d*.65)continue
        const angle=Math.atan2(dy,dx)-Math.atan2(ah,aw*sign)
        if(Math.cos(angle)<.78)continue
@@ -101,7 +108,7 @@ export function detectBeacons(data,w,h,screens,measurement){
        }
        if(points.length<3)continue
        const x=(p.x+q.x)/2,y=(p.y+q.y)/2
-       const ww=(aw+2*inset)*size,hh=(ah+2*inset)*size
+       const ww=(aw+2*edge)*size,hh=(ah+2*edge)*size
        cost+=points.length===3?.65:0
        cost+=points.reduce((n,z)=>n+12-z.dark,0)*.005
        options.push({id,points,cost,x,y,ww,hh})

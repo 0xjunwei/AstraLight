@@ -1,4 +1,4 @@
-import {drawBeacons} from './beacons.js'
+import {drawBeacons} from './beacons.js?v=12'
 import {night} from './night.js?v=10'
 import {drawWinter} from './winter.js?v=6'
 const sleigh=typeof Image==='function'?new Image():null
@@ -186,7 +186,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
  function draw(){
    if(stopped)return
    const ms=elapsed()
-   if(ms>=16000){stop();return}
+   if(!original.explore&&ms>=16000){stop();return}
    frame=requestAnimationFrame(draw)
    if((ms<0 && !live) || ms-last<29)return
    const dt=ms-last
@@ -196,7 +196,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    dx+=(goalX-dx)*alpha;dy+=(goalY-dy)*alpha
    const windowView={...view,x:view.x+dx,y:view.y+dy}
    const w=canvas.width,h=canvas.height
-   const mark=()=>drawBeacons(ctx,w,h,tag)
+   const mark=()=>drawBeacons(ctx,w,h,tag,original.dot)
    if(locating || ms<0){
      ctx.setTransform(1,0,0,1,0,0)
      ctx.fillStyle='#060e25';ctx.fillRect(0,0,w,h)
@@ -223,7 +223,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
      ctx.drawImage(base,-(windowView.x+.7)*w/view.w,-windowView.y*h/view.h,w*2.4/view.w,h/view.h)
    }else ctx.drawImage(base,0,0)
    ctx.setTransform(w/(W*view.w),0,0,h/(1000*view.h),-windowView.x*w/view.w,-windowView.y*h/view.h)
-   paintWorld(ctx,ms/1000,windowView,flakes,sprite)
+   paintWorld(ctx,(original.explore?ms%16000:ms)/1000,windowView,flakes,sprite)
    mark()
  }
  frame=requestAnimationFrame(draw)

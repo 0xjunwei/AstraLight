@@ -1,9 +1,10 @@
+import {createKeyboard} from './keyboard.js?v=12'
 import {initLens} from './lens-host.js?v=11'
-import {detectBeacons} from './beacons.js?v=11'
-import {roomMotion} from './room-motion.js?v=11'
+import {detectBeacons,markerSize} from './beacons.js?v=12'
+import {roomMotion} from './room-motion.js?v=12'
 import {snowMotion} from './snow-motion.js'
 import {arrange,lightColour,scoreShow} from './conduct.js?v=9'
-import {animateScene} from './scene.js?v=10'
+import {animateScene} from './scene.js?v=12'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
@@ -73,7 +74,15 @@ async function untilTime(target,t){
  while(t===task && now()<target)await sleep(Math.min(120,target-now()))
 }
 
-let moving=null,flight=null
+let moving=null,flight=null,exploring=false
+const keyboard=createKeyboard({room,pins,refresh:render,async trigger(id,midi){
+ const at=Math.round(now()),generation=task
+ // Let pending mapping cues settle first, but allow simultaneous piano keys.
+ await queue
+ if(generation!==task||(busy&&!exploring))return
+ trackingAt=performance.now()+1450
+ return api('strike',{id,midi,at,rev:latestRev})
+}})
 const lineup=group=>group.map(p=>p.id+'@'+p.aspect).join(',')
 async function adjustFlight(){
  const f=flight
@@ -95,7 +104,7 @@ async function adjustFlight(){
  finally{f.pending=false}
 }
 function tagList(){
- return clients.map((p,tag)=>({...p,tag}))
+ return clients.map((p,tag)=>({...p,tag,legacy:p.piano===-1}))
 }
 function canFollow(){
  return $('liveSnow').checked && !!stream && clients.length>0 && clients.length<=16
@@ -154,7 +163,7 @@ function beginMotion(box,reply,initial,kind,tagged){
 }
 function watchMotion(){
  const session=moving
- if(!session || !stream || now()<session.start+(session.tagged?-1600:120) || now()>=session.start+15950)return
+ if(!session || !stream || now()<session.start+(session.tagged?-1600:120) || (!exploring&&now()>=session.start+15950))return
  const {motion}=session
  const time=performance.now()
  if(!frameReady() || frameTime()===session.frame){
@@ -217,10 +226,11 @@ function outline(pen,pt,w,h,label,confirmed,glow){
  pen.restore()
 }
 function finish(){
+ exploring=false;keyboard.clear()
  flight=null;moving=null;$('trackingInfo').textContent=''
  stopTheatre()
  busy=false;flash=0;scanning=false;candidates=[];scanStatus='';trackingAt=performance.now()+1300
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','playShow','previewShow','checkPhones','liveSnow']) $(id).disabled=false
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','playShow','explore','previewShow','checkPhones','liveSnow']) $(id).disabled=false
  $('progress').textContent=''
  render()
 }
@@ -233,16 +243,21 @@ function blackout(){
 }
 $('reset').onclick=blackout
 $('off').onclick=()=>{cancel();paint(dark).catch(fail);say('Light cleared.')}
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pairCamera').open)blackout()})
+window.addEventListener('pagehide',()=>{
+ if(exploring)fetch('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({act:'paint',room,host,cues:{},delay:0}),keepalive:true}).catch(()=>{})
+})
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&e.target.tagName!=='SELECT')blackout()})
 async function run(action,local=false) {
  if(!clients.length && !local){say('Scan the code and join from a phone first.');return}
- cancel();const t=task;busy=true
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','playShow','previewShow','checkPhones','liveSnow']) $(id).disabled=true
+ cancel();const t=task;busy=true;render()
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','playShow','explore','previewShow','checkPhones','liveSnow']) $(id).disabled=true
  try {await action(t)}
  catch(e){if(t===task){fail(e)}}
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
 }
 function render(){
+ keyboard.render(clients,(busy&&!exploring)||drawing,!!selected)
  showInfo()
  const active=ids()
  const count=active.filter(id=>pins.has(id)).length
@@ -298,18 +313,24 @@ function render(){
  if(boxes)for(const pt of candidates)outline(ctx,pt,w,h,pt.label,false)
  for(const p of clients){
    const pt=pins.get(p.id);if(!pt)continue
-   const x=pt.x*w,y=pt.y*h, glowing=flash?flash===p.id:p.color!==dark
+   const x=pt.x*w,y=pt.y*h, ringing=keyboard.lit.has(p.id)
+   const playable=(!busy||exploring)&&!selected&&!drawing
+   const glowing=ringing||(flash?flash===p.id:p.color!==dark)
+   const ink=keyboard.color(p.id)
+   const title=num(p.id)+(playable?' · '+keyboard.name(p.id):'')
    if(boxes && pt.w && pt.h){
      const held=moving?.motion.held.has(p.id) || (moving?.tagged && !moving.motion.tracks.has(p.id))
-     outline(ctx,pt,w,h,num(p.id)+(held?'?':''),!held,glowing&&!moving?(flash===p.id?color:p.color):null)
+     outline(ctx,pt,w,h,title+(held?'?':''),!held,ringing?ink:glowing&&!moving?(flash===p.id?color:p.color):null)
      continue
    }
-   ctx.beginPath();ctx.arc(x,y,glowing?19:16,0,Math.PI*2)
-   ctx.fillStyle=glowing?(flash===p.id?color:p.color):'#0a122cee'
+   ctx.beginPath()
+   if(playable)ctx.roundRect(x-32,y-16,64,32,14)
+   else ctx.arc(x,y,glowing?19:16,0,Math.PI*2)
+   ctx.fillStyle=ringing?ink:glowing?(flash===p.id?color:p.color):'#0a122cee'
    ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=glowing?24:0;ctx.fill();ctx.shadowBlur=0
-   ctx.lineWidth=2;ctx.strokeStyle=p.id===selected?'#ffdc81':'#e2faff';ctx.stroke()
+   ctx.lineWidth=2;ctx.strokeStyle=p.id===selected?'#ffdc81':playable?ink:'#e2faff';ctx.stroke()
    ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.textBaseline='middle'
-   ctx.fillStyle=glowing?'#090e22':'#f0faff';ctx.fillText(p.id,x,y)
+   ctx.fillStyle=glowing?'#090e22':'#f0faff';ctx.fillText(title,x,y)
  }
 }
 new ResizeObserver(render).observe(stage)
@@ -321,7 +342,7 @@ async function poll() {
    clients=result.phones.map(p=>({...p,color:clients.find(c=>c.id===p.id)?.color || dark}))
    latestRev=Math.max(latestRev,result.rev);refreshLocal()
    adjustFlight()
-   if(!busy && last===0 && clients.length>0) say('Click a phone number to test it, or start the camera and choose Quick scan.')
+   if(!busy && last===0 && clients.length>0) say('Play a key below or start the camera and choose Quick scan to map phones.')
    if(selected && !ids().includes(selected))selected=0
    render()
  }catch{ $('status').textContent='Reconnecting to the room…' }
@@ -404,7 +425,7 @@ const lens=initLens(access,qr,next=>{
  }
  remote=next;stream=next
  render()
-},message=>{if(scanning)blackout();stopCam();say(message)})
+},message=>{if(scanning||exploring)blackout();stopCam();say(message)})
 $('phoneCamera').onclick=()=>{stopCam();lens.start()}
 function stopCam(){
  endSharing?.()
@@ -594,11 +615,12 @@ $('locate').onclick=()=>{
    }else if(group.length<=8)results=await probe(group,t)
    else await colourScan(group,t)
    if(t!==task)return
+   keyboard.tune()
    const duration=((performance.now()-start)/1000).toFixed(1)
    const missing=group.filter(id=>!pins.has(id))
    const summary='Found '+(group.length-missing.length)+' of '+group.length+' in '+duration+' s. '
    const first=results?.find(r=>!r.point)
-   say(summary+(!missing.length?'Check the numbers, then choose a show.':
+   say(summary+(!missing.length?'Click a phone to play its note or choose Explore scene.':
      (first?num(first.id)+' · '+first.reason+' ':'')+(missing.length<=8?'Choose Retry missed for a pink and green check.':'Select a missed number and choose Find one phone.')))
  })
 }
@@ -704,8 +726,11 @@ $('draw').onclick=()=>{
  else say('Click a pin or draw a path.')
  render()
 }
+function keyAt(e){
+ return keyboard.hit(position(e),stage.getBoundingClientRect(),!!stream&&!$('mapOnly').checked)
+}
 stage.addEventListener('pointerdown',e=>{
- if(busy)return
+ if((busy&&!exploring)||e.button!==0)return
  const p=position(e),area=stage.getBoundingClientRect()
  const inBox=q=>Math.abs(p.x-q.x)<=Math.max(q.w/2,10/area.width) &&
     p.y>=q.y-q.h/2-20/area.height && p.y<=q.y+q.h/2+4/area.height
@@ -715,17 +740,27 @@ stage.addEventListener('pointerdown',e=>{
    const proposal=pendingBoxes.get(id)?.find(inBox)
    pins.set(id,proposal?{...p,w:proposal.w,h:proposal.h}:p)
    pendingBoxes.delete(id);misses.delete(id);retryAt.delete(id);selected=0;paint(dark).catch(fail)
-   render();say(num(id)+' pinned. Pick another number, or try a wave.');return
+   render();say(num(id)+' pinned. Click its pin to play '+keyboard.name(id)+' or map another phone.');return
+ }
+ const hit=keyAt(e)
+ if(hit){
+   stage.setPointerCapture(e.pointerId)
+   keyboard.visit(e.pointerId,hit)
+   return
  }
  if(stream && $('boxes').checked && !$('mapOnly').checked){
    const guess=ids().find(id=>!pins.has(id) && pendingBoxes.get(id)?.some(inBox))
    if(guess){select(guess);return}
  }
- const r=stage.getBoundingClientRect()
- const hit=clients.find(({id})=>pins.has(id) && Math.hypot((p.x-pins.get(id).x)*r.width,(p.y-pins.get(id).y)*r.height)<26)
- if(hit)select(hit.id);else say('Click a connected phone number first, or select Draw path.')
+ if(!exploring)say('Click a mapped phone or select its number in Phones to place a pin.')
 })
+stage.addEventListener('lostpointercapture',keyboard.release)
 stage.addEventListener('pointermove',e=>{
+ if((!busy||exploring)&&!drawing&&!selected){
+   const hit=keyAt(e)
+   stage.style.cursor=hit?'pointer':'crosshair'
+   if(hit&&keyboard.dragging(e.pointerId))keyboard.visit(e.pointerId,hit)
+ }else stage.style.cursor='crosshair'
  if(e.pointerId!==drag)return
  const p=position(e),last=stroke.at(-1)
  if(Math.hypot(p.x-last.x,p.y-last.y)>.008){stroke.push(p);render()}
@@ -804,6 +839,8 @@ function showInfo(){
  if(busy)return
  const kind=$('showKind').value
  $('liveOption').hidden=kind==='lights'
+ $('explore').hidden=kind==='lights'
+ $('explore').disabled=!stream||!count||count>16
  if(!count){
    const hints={santa:'One sleigh flies across portrait and landscape screens.',snow:'Snow falls through one shared sky.',lights:'Colour travels with the bells.',aurora:'Waves of colour sweep across the night sky.',lanterns:'Glowing lanterns rise through the room.',fireworks:'Fireworks light up Marina Bay across the screens.'}
    const layouts={auto:kind==='santa'?'Line phones up left to right.':'Scan to detect rows.',row:'Place phones side by side.',stack:'Place phones one above another.',grid:'Arrange the phones in a grid.'}
@@ -815,7 +852,8 @@ function showInfo(){
  $('orderInfo').textContent=(a.all?'Camera order':'Join order')+' · '+a.rows+(a.rows===1?' row':' rows')+' · '+seq
  if(kind==='santa' && a.rows>1)$('orderInfo').textContent+=' · Shared sky across rows'
  else if(kind==='santa' && count>1)$('orderInfo').textContent+=' · Left to right · '+clients.filter(c=>c.aspect>1000).length+' landscape'
- if(kind!=='lights' && $('liveSnow').checked)$('orderInfo').textContent+=!stream?' · Start camera for live tracking':count<=16?' · Four corner lights track each screen':kind==='snow'?' · Blue screen tracking':' · Fixed view above 16 phones'
+ if(kind!=='lights' && $('liveSnow').checked)$('orderInfo').textContent+=!stream?' · Start camera for live tracking':count<=16?' · Small tracking dots on':kind==='snow'?' · Blue screen tracking':' · Fixed view above 16 phones'
+ if(kind!=='lights' && !$('liveSnow').checked)$('orderInfo').textContent+=' · Fixed layout without dots'
  if(stream && !a.all && kind!=='lights')$('orderInfo').textContent+=' · Play scans the screens first'
 }
 function showLayout(){
@@ -843,8 +881,13 @@ $('checkPhones').onclick=()=>{
    if(t===task)say('If a phone was silent, tap its screen and choose Test sound. Check media volume, then play on phones.')
  })
 }
-function startPerformance(local){
- const kind=$('showKind').value, music=!local && $('bellsOn').checked
+function startPerformance(local,explore=false){
+ const kind=$('showKind').value, music=!local && !explore && $('bellsOn').checked
+ if(explore&&(!stream||!clients.length||clients.length>16||kind==='lights')){
+   say('To explore, start a camera, join 1–16 phones and choose a picture show.')
+   return
+ }
+ if(explore){$('liveSnow').checked=true;$('mapOnly').checked=false;$('boxes').checked=true}
  const title=showTitles[kind]
  run(async t=>{
    const tagged=!local && kind!=='lights' && canFollow()
@@ -871,10 +914,15 @@ function startPerformance(local){
      }
    }
    if(!local && !clients.length){say('No phones awake. Reopen the phone page and play again.');return}
+   if(explore&&!canFollow()){say('Check the camera and joined phones before exploring.');return}
    const initial=tagList()
+   if(tagged)for(const p of initial){
+     const w=remote?.measurement.w||960,h=remote?.measurement.h||Math.round(w*frameHeight()/frameWidth())
+     p.dot=markerSize(pins.get(p.id),w,h)
+   }
    const box=arrange(clients.length?clients:[{id:1,aspect:1778}],pins,showLayout(),kind)
    $('stopShow').hidden=false
-   $('showTrack').hidden=false
+   $('showTrack').hidden=explore
    $('stopShow').onclick=local?()=>{cancel();say('Preview stopped.')}:blackout
    let start
    if(local){
@@ -884,15 +932,30 @@ function startPerformance(local){
      const cues=scoreShow(box.tiles,kind,music,$('track').checked)
      const coded=tagged && canFollow() && box.all
      const live=coded || (kind==='snow' && stream && box.all && $('liveSnow').checked)
-     if(coded)for(const {id,tag} of initial)Object.assign(cues[id][0].scene,{live:true,tag})
-     const reply=await send(cues,2800)
+     if(coded)for(const {id,tag,dot} of initial)Object.assign(cues[id][0].scene,{live:true,tag,dot})
+     if(explore){
+       if(!coded){say('Map all visible phones first.');return}
+       for(const p of initial){
+         const scene={...cues[p.id][0].scene,explore:true}
+         cues[p.id]=[{...frame(0,dark,false),scene}]
+       }
+     }
+     const reply=await send(cues,explore?900:2800)
      if(t!==task)return
      start=reply.start
+     exploring=explore
      if(live)beginMotion(box,reply,initial,kind,coded)
      if(!coded && kind==='santa'){
        flight={rev:reply.rev,start,key:lineup(initial),members:new Set(initial.map(p=>p.id)),positions:new Map(pins),layout:showLayout()}
        adjustFlight()
      }
+   }
+   if(explore){
+     say('Explore is live. Move a display to pan its view. Click a phone to play a note. Press Esc to stop.')
+     $('orderInfo').textContent=title+' · Exploring until stopped · Keep the camera still.'
+     while(t===task && exploring && stream && clients.some(p=>moving?.motion.tracks.has(p.id)))await sleep(240)
+     if(t===task)blackout()
+     return
    }
    const elapsed=()=>now()-start
    const display=$('cinema')
@@ -927,6 +990,7 @@ function startPerformance(local){
    if(t===task)say(local?'Preview complete. Join phones to play the show with sound.':title+' complete. Play again or choose a different show.')
  },local)
 }
+$('explore').onclick=()=>startPerformance(false,true)
 $('playShow').onclick=()=>startPerformance(false)
 $('previewShow').onclick=()=>startPerformance(true)
 

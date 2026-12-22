@@ -128,6 +128,7 @@ select option{background:#101c37;color:#f6f9ff}
 #performance .options{display:grid;gap:6px;align-self:end;min-height:44px;align-content:center}
 #performance .options label{display:flex;align-items:center;gap:7px;cursor:pointer}
 #performance .options input{margin:0;accent-color:var(--gold);width:16px;height:16px}
+#explore{color:#a8fff0;border-color:#40877e;background:#13393b}
 #performance .showActions{display:flex;gap:8px;flex-wrap:wrap;align-self:end}
 #performance .showActions button{min-height:44px}
 #performance .showControls{gap:12px 16px;align-items:end}
@@ -149,6 +150,29 @@ select option{background:#101c37;color:#f6f9ff}
 #lensQR{width:min(310px,46vh,100%);margin:14px auto}#lensQR svg{display:block;width:100%;border-radius:12px}
 #lensStatus,#pairNote{color:var(--aqua);font-size:.9rem;margin:8px 0}
 #phoneCamera{color:var(--aqua)}
+
+#piano{margin:13px 0 12px;padding:13px 15px;background:linear-gradient(125deg,#102842,#101c37 55%,#151d3c);border:1px solid #305272;border-radius:15px}
+#piano h3{font-size:17px;letter-spacing:-.4px;margin:0;display:flex;align-items:center;gap:9px}
+#piano h3 svg{width:22px;color:var(--aqua)}
+#piano .strip{gap:4px 12px}
+#keyTools{gap:7px}
+#keyTools button{padding:6px 10px;font-size:13px;min-height:32px}
+#keyHint{font-size:14px;color:#c0cfe4;margin:5px 0 0}
+#keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:7px;max-height:264px;overflow-y:auto;padding:3px}
+#keys:not(:empty){margin:9px -3px 0}
+#keys:empty{display:none}
+.pianoKey{min-width:0}
+.pianoKey button{position:relative;display:flex;flex-direction:column;gap:1px;align-items:flex-start;width:100%;border:1px solid color-mix(in srgb,var(--key) 48%,#14253d);border-bottom:4px solid var(--key);background:linear-gradient(165deg,color-mix(in srgb,var(--key) 19%,#08152d),#101c30);text-align:left;padding:9px 10px 7px;touch-action:none;user-select:none;color:var(--key);transition:background-color .12s,transform .12s}
+.pianoKey kbd{position:absolute;top:8px;right:8px;border:1px solid #b7cce74a;color:#efeff6;min-width:19px;text-align:center;border-radius:5px;font:600 12px/18px system-ui}
+.pianoKey .pitch{font-size:21px;font-weight:760;line-height:1.15;letter-spacing:-.6px}
+.pianoKey .device{font-size:12px;color:#c5d4eb;line-height:1.4;font-weight:500}
+.pianoKey select{width:100%;margin-top:5px;font-size:14px;padding:6px}
+.pianoKey button:enabled:hover{border-color:var(--key);background:color-mix(in srgb,var(--key) 25%,#0d1a2b)}
+#keys .pressed button{background:var(--key);color:#08152d;transform:translateY(2px);border-color:var(--key)}
+.pressed .device,.pressed kbd{color:#0a213e}
+#keyScore{margin-top:8px;color:#cfdbef;font-size:13px}
+#keyScore b{color:var(--gold);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+@media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 </head>
 <body>
@@ -166,7 +190,7 @@ select option{background:#101c37;color:#f6f9ff}
 <hr>
 <div class="strip"><small>Phones</small><button class="text" id="clearMap">Clear pins</button></div>
 <div id="phones"></div>
-<p>Pick a number to light that screen, then click its position in the room to place a pin.</p>
+<p>Pick a number here to light that phone, then click its position to map it. Click the pin to play a note.</p>
 </aside>
 <section>
 <div class="strip"><div><small>Locate</small><h2>Room view</h2></div><div class="row">
@@ -194,6 +218,15 @@ select option{background:#101c37;color:#f6f9ff}
 </div>
 <canvas id="overlay"></canvas><canvas id="cinema" hidden></canvas>
 </div>
+<div id="piano" role="region" aria-labelledby="pianoTitle">
+<div class="strip"><h3 id="pianoTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16m6-16v16"/><path d="M9 4v9m6-9v9" stroke-width="4"/></svg>Room piano</h3>
+<div class="row" id="keyTools" hidden>
+<button id="tuneKeys" title="Reset notes from left to right based on the map">Tune left to right</button>
+<button id="editNotes" aria-pressed="false">Edit notes</button></div></div>
+<p id="keyHint" role="status">Join a phone to turn it into a key.</p>
+<div id="keys"></div>
+<p id="keyScore" hidden>Try Jingle Bells &nbsp; <b>3 3 3 &nbsp;·&nbsp; 3 3 3 &nbsp;·&nbsp; 3 4 1 2 3</b></p>
+</div>
 <div id="boxLegend" class="row" hidden><b>Unconfirmed</b><b>Mapped</b><span id="boxStatus"></span></div>
 <p id="hint" role="status">Invite two or more people to try a wave. One phone is enough to test a colour.</p>
 <div class="row" style="margin:6px 0 12px">
@@ -217,11 +250,11 @@ select option{background:#101c37;color:#f6f9ff}
 <label><span>Phone layout</span><select id="layout" aria-label="Phone arrangement"><option value="auto">Auto layout</option><option value="row">One row</option><option value="stack">Stacked</option><option value="grid">Grid</option></select></label>
 </div>
 <div class="options">
-<label id="liveOption" title="Four small coloured corner lights let the camera track up to 16 phones during the show." hidden><input type="checkbox" id="liveSnow" checked> Follow phones live</label>
+<label id="liveOption" title="Uncheck to hide the corner dots for a fixed show. Explore scene needs tracking and turns them on." hidden><input type="checkbox" id="liveSnow" checked> Track with small dots</label>
 <label><input id="bellsOn" type="checkbox" checked> Jingle Bells on phones</label>
 </div>
 <div class="showActions">
-<button id="previewShow">Silent preview</button><button id="checkPhones">Check order &amp; sound</button><button id="playShow" class="gold">▶ Play on phones</button><button class="danger" id="stopShow" hidden>Stop</button>
+<button id="explore" title="Move a display to explore the shared picture. Start a camera and connect 1–16 phones.">Explore scene</button><button id="previewShow">Silent preview</button><button id="checkPhones">Check order &amp; sound</button><button id="playShow" class="gold">▶ Play on phones</button><button class="danger" id="stopShow" hidden>Stop</button>
 </div>
 </div>
 <p id="orderInfo"></p>
@@ -278,5 +311,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=11"></script>
+<script type="module" src="/host.js?v=12"></script>
 </body></html>

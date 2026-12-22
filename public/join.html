@@ -34,6 +34,18 @@
     .privacy { font-size:14px; margin:18px auto 0; max-width:37ch; color:#a2b1cd }
     html.showing,html.showing body { width:100%;height:100%;overflow:hidden;overscroll-behavior:none }
     #light { position:fixed;inset:0;width:100%;height:100%;height:100dvh;background:#030710;transition:background-color 240ms ease;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden }
+    #tone{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;opacity:0;transition:opacity .48s ease;color:#07152e;background:radial-gradient(ellipse at center,#ffffff70,transparent 67%),var(--tone,#84f1eb)}
+    /* Leave corner ID marks visible during an interactive performance. */
+    #tone.overScene{clip-path:circle(34vmin at center);background:radial-gradient(circle closest-side at center,var(--tone) 20%,#ffffff33 66%,transparent 69%)}
+    #tone.overScene strong{font-size:19vmin}
+    #tone.overScene span{font-size:3vmin}
+    #tone.overScene:before,#tone.overScene:after{display:none}
+    #tone.ringing{opacity:1;transition-duration:.085s}
+    #tone strong{font-size:clamp(72px,35vmin,280px);font-weight:780;letter-spacing:-.06em;line-height:1.1}
+    #tone span{font-size:clamp(15px,5vmin,36px);font-weight:680}
+    #tone:before,#tone:after{content:'';width:78vmin;height:78vmin;position:absolute;inset:0;margin:auto;border:1.5vmin solid #ffffff59;border-radius:50%}
+    #tone:after{width:115vmin;height:115vmin;opacity:.55}
+    @media(prefers-reduced-motion:no-preference){#tone.ringing:before{animation:ripple .8s ease-out both}@keyframes ripple{from{transform:scale(.68);opacity:.85}to{transform:scale(1.45);opacity:0}}}
     #place{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#09172c;line-height:1.14;font-size:clamp(18px,5vmin,50px);font-weight:700}
     #place strong{font-size:48vmin;letter-spacing:-.07em}
     #scene {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -103,7 +115,7 @@
       <h1>Be part of<br><span>the light show.</span></h1>
       <p class="instructions">Keep this page open and your screen awake. Face the host’s camera. Tap the colour to show controls.</p>
       <p id="notice" role="alert" hidden></p>
-      <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells · hear a sample when you join</label>
+      <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · hear a sample on join</label>
       <button id="join" type="button">Join the lights</button>
       <a href="/">Use another room code</a>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
@@ -113,11 +125,13 @@
   <section id="light" tabindex="0" aria-label="Light show. Tap to show sound and exit controls." hidden>
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
+    <div id="tone"><strong id="toneName"></strong><span id="tonePhone"></span></div>
     <footer><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
+    import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=12';
     import {scheduleBells} from './bells.js';
-    import {animateScene} from './scene.js?v=10';
+    import {animateScene} from './scene.js?v=12';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
     const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
@@ -176,10 +190,41 @@
       clearTimeout(audition);
       if(canUsePlayer){player.pause();try{player.currentTime=0}catch{}}
     }
+    const pianoReady=()=>!!active && $('soundChoice').checked && audioCtx?.state==='running';
+    const voices=new Set();
+    function silenceKeys(){
+      for(const end of voices)end();
+      voices.clear();
+    }
+    function ring(s,midi){
+      if(active!==s||document.hidden||s.offline)return;
+      const tone=$('tone');
+      tone.style.setProperty('--tone',pitchColor(midi));
+      $('toneName').textContent=pitchName(midi);
+      $('tonePhone').textContent='Phone #'+s.id;
+      tone.classList.toggle('overScene',!!s.stopScene);
+      tone.classList.add('ringing');
+      clearTimeout(s.fade);
+      s.fade=setTimeout(()=>tone.classList.remove('ringing'),440);
+      if(!pianoReady()){
+        $('tonePhone').textContent+=' · Tap Test sound';
+        controls();
+        return;
+      }
+      if(audition){clearTimeout(audition);audition=null;if(!s.quiet)rewind()}
+      try{
+        const end=chime(audioCtx,midi);
+        voices.add(end);
+        setTimeout(()=>voices.delete(end),1200);
+      }catch{controls()}
+    }
     function stopAudio(s) {
+      silenceKeys();
       s.quiet?.();s.quiet=null;
     }
     function stopShow(s) {
+      s.inbox.stop();clearTimeout(s.fade);
+      $('tone').classList.remove('ringing');
       stopAudio(s);
       s.stopScene?.();s.stopScene=null;
       $('scene').hidden=true;
@@ -295,7 +340,7 @@
       const scene=s.cue?.steps?.[0]?.scene;
       if(!scene || document.hidden || s.stopScene || s.offline)return;
       const elapsed=()=>Date.now()+s.offset-s.start;
-      if(elapsed()>=16000)return;
+      if(!scene.explore&&elapsed()>=16000)return;
       try {s.stopScene=animateScene($('scene'),scene,elapsed);}
       catch { $('scene').hidden=true; }
     }
@@ -363,6 +408,8 @@
       runScene(s);
       if(Array.isArray(data.drift) && [2,7].includes(data.drift.length))s.stopScene?.move?.(...data.drift.slice(-2));
       scheduleAudio(s);render(s);
+      if(data.notes?.length)s.fastUntil=Date.now()+12000;
+      s.inbox.receive(data.notes,s.rev,received+s.offset);
       clearTimeout(s.watchdog);
       s.watchdog = setTimeout(() => disconnected(s), 5000);
     }
@@ -377,7 +424,7 @@
     }
 
     function relay(act, s, options = {}) {
-      const body = {act, room, token:s.token, sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+      const body = {act, room, token:s.token, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
       if (act === 'poll') body.seen = s.rev;
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},
@@ -409,14 +456,19 @@
         clearTimeout(timeout);
         if(s.pending!==controller)return;
         s.pending = null;
-        const live=s.cue?.steps?.[0]?.scene?.live && Date.now()+s.offset<s.start+16000;
-        if (active === s) s.pollTimer = setTimeout(() => poll(s), live?165:520);
+        const scene=s.cue?.steps?.[0]?.scene;
+        const live=scene?.live && (scene.explore || Date.now()+s.offset<s.start+16000);
+        if (active === s) {
+          const quick=!s.offline && s.id!=null && (s.id<=16 || Date.now()<s.fastUntil);
+          s.pollTimer=setTimeout(()=>poll(s),scene?.explore?95:live?165:quick?105:520);
+        }
       }
     }
 
     function start() {
       if (active || $('join').hidden) return;
       const s = { token:roomToken(), last:Date.now(), offsets:[], offline:false };
+      s.inbox=noteInbox(midi=>ring(s,midi));
       active = s;
       document.documentElement.classList.add('showing');
       unlock(s);

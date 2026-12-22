@@ -12,7 +12,20 @@
 2. Have a few people scan the **Join the lights** QR and tap to join. Each can use mobile data or Wi-Fi. Line up the screens, mixing portrait and landscape.
 3. Choose **Start camera** for the laptop webcam. For a wider view, choose **Phone camera** and scan its private QR with a spare phone. Tap **Start rear camera**, allow camera access and keep that phone steady in landscape.
 4. Choose **Quick scan** with **Follow phones live** checked. Check the numbered outlines. If a reflection hides one, tilt the screen and use **Retry missed** or place it manually.
-5. Play **Santa flight**. One sleigh crosses the displays while the phones play Jingle Bells. Then try **Snowfall** and slide a screen sideways to reveal a different part of the scene.
+5. Click a phone in the camera view. The selected phone lights up and plays its note. Drag across the screens for a glissando.
+6. Select **Snowfall** and choose **Explore scene**. Keep the camera still and slide a participant phone left, right, up or down. Its display reveals a different part of the same sky. The other phones keep their views. Click a phone to play a note while you explore. Press **Esc** or **Stop** to finish.
+
+## Play the room
+
+After a scan, the conductor tunes phones from left to right. On four phones the keys are C4, D4, E4 and G4. Play this opening phrase of *Jingle Bells* using the number row on your laptop.
+
+**3 3 3 · 3 3 3 · 3 4 1 2 3**
+
+- **Room piano** shows a key for each connected display. You can play these keys before mapping. For manual mapping select the device number under **Phones** and click its position on the map.
+- **Edit notes** lets you choose the pitch on each phone and hear it immediately. The pitch stays with that device as it moves. **Tune left to right** resets the assignments in the current camera order. The instrument offers 49 pitches, with repeats for larger crowds.
+- Only the selected phone sounds. If it is muted, tap the display, select **Test sound** and check media volume. Refresh and rejoin any phone marked **Refresh**.
+- **Explore scene** keeps a picture show running without the automatic soundtrack. Moving a display pans its picture. Only intentional key presses or clicks play notes. A few details in the background help the tracker compensate for small camera shifts.
+- For the 16-second show, choose **Santa flight** and **Play on phones**. Switch off **Track with small dots** for a fixed layout without markers. Explore needs the markers and switches them on.
 
 Other shows include Northern lights, Lanterns, Fireworks and Bell wave. Draw a path on the room view or trace a bold line from paper to send a wave through the crowd.
 
@@ -30,7 +43,8 @@ Open [the local demo](http://127.0.0.1:3000) and create a room. Open the partici
 ## How the picture moves
 
 - **Conductor** · [host.js](public/host.js) schedules light cues, scans the camera and draws numbered boxes. [conduct.js](public/conduct.js) turns the layout and screen aspect ratios into crops of one canvas.
-- **Camera** · [lens.js](public/lens.js) measures coloured corners before compressing each image. [lens-host.js](public/lens-host.js) decrypts fresh snapshots and hands measurements to the conductor. [beacons.js](public/beacons.js) matches the corner patterns. [room-motion.js](public/room-motion.js) updates the crop while the scene keeps playing.
+- **Instrument** · [keyboard.js](public/keyboard.js) assigns keys to device IDs and handles clicks, drags and keyboard shortcuts. [piano.js](public/piano.js) plays short Web Audio chimes and filters duplicate note events. Notes travel through a separate queue per phone so a click leaves the animation clock and position intact.
+- **Camera** · [lens.js](public/lens.js) measures coloured corners before compressing each image. [lens-host.js](public/lens-host.js) decrypts fresh snapshots and hands measurements to the conductor. [beacons.js](public/beacons.js) matches the corner patterns. [room-motion.js](public/room-motion.js) updates the crop while the scene keeps playing. [stability.js](public/stability.js) estimates camera translation from background patches outside the mapped screens.
 - **Participants** · [join.html](public/join.html) estimates the relay clock offset and renders the assigned part of [the scene](public/scene.js). A tap enables audio. If the recorded track cannot play, the browser can synthesize [the bell arrangement](public/bells.js).
 - **Relay** · [relay.ts](worker/relay.ts) handles ephemeral rooms, cues and camera pairing. The hosted app uses a cloud database. This portable edition uses the same SQL migrations and relay with [an in-memory SQLite adapter](database.mjs), a small Node server and a static version of the landing page.
 

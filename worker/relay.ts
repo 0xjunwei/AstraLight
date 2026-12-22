@@ -1,5 +1,6 @@
-type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,tag?:number}}
-type GuestState = {id:number,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,tag?:number,dot?:number,explore?:boolean}}
+type Note = {key:string,rev:number,at:number,midi:number}
+type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('')
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>ALPHABET[n%ALPHABET.length]).join('')
@@ -49,7 +50,15 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
           if(!Number.isInteger(s.tag)||s.tag<0||s.tag>=16)return null
           safe.scene.tag=s.tag
         }
+        if(s.dot!==undefined){
+          if(!Number.isInteger(s.dot)||s.dot<38||s.dot>86)return null
+          safe.scene.dot=s.dot
+        }
         if(s.live===true)safe.scene.live=true
+        if(s.explore===true){
+          if(!safe.scene.live||s.kind==='locate'||!Number.isInteger(s.tag))return null
+          safe.scene.explore=true
+        }
       }
       out[id].push(safe)
       prev=step.at
@@ -143,33 +152,37 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       return respond({ok:true})
     }
     const sound=body.sound===true?1:0
+    const piano=typeof body.piano==='boolean'?Number(body.piano):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
       // Allocate only inside the insert. Concurrent joins never share a number.
-      const row=await db.prepare(`INSERT INTO phones(room,token,id,touched,sound,aspect)
-        SELECT ?1,?2,1+COALESCE((SELECT MAX(id) FROM phones WHERE room=?1),0),?3,?5,?6
+      const row=await db.prepare(`INSERT INTO phones(room,token,id,touched,sound,aspect,piano)
+        SELECT ?1,?2,1+COALESCE((SELECT MAX(id) FROM phones WHERE room=?1),0),?3,?5,?6,?7
         WHERE EXISTS (SELECT 1 FROM rooms WHERE code=?1 AND expires>?3)
         AND (SELECT count(*) FROM phones WHERE room=?1 AND token!=?2 AND touched>?4)<100
         AND ((SELECT count(*) FROM phones WHERE room=?1)<600 OR EXISTS(SELECT 1 FROM phones WHERE room=?1 AND token=?2))
-        ON CONFLICT(room,token) DO UPDATE SET touched=excluded.touched,seen=-1,sound=excluded.sound,aspect=excluded.aspect RETURNING id`).bind(room,token,now,now-windowMs,sound,aspect).first()
+        ON CONFLICT(room,token) DO UPDATE SET touched=excluded.touched,seen=-1,sound=excluded.sound,aspect=excluded.aspect,piano=excluded.piano,notes='[]' RETURNING id`).bind(room,token,now,now-windowMs,sound,aspect,piano).first()
       if(!row){
         const open=await db.prepare('SELECT code FROM rooms WHERE code=? AND expires>?').bind(room,now).first()
         return open?fail('This room is full. Please try later.',409):closed()
       }
     }
     const seen=act==='poll'&&Number.isSafeInteger(body.seen)?body.seen:-1
-    const row=await db.prepare(`SELECT p.id,p.touched,p.seen,p.sound,p.aspect,r.rev,r.starts,
+    const row=await db.prepare(`SELECT p.id,p.touched,p.seen,p.sound,p.aspect,p.piano,p.notes,r.rev,r.starts,
       CASE WHEN r.rev!=?1 THEN json_extract(r.cues,'$."' || p.id || '"') END AS steps,
-      CASE WHEN r.drift!='{}' AND r.starts+16000>?4 THEN json_extract(r.drift,'$."' || p.id || '"') END AS drift
+      CASE WHEN r.drift!='{}' AND (r.starts+16000>?4 OR json_extract(r.cues,'$."' || p.id || '"[0].scene.explore')=1) THEN json_extract(r.drift,'$."' || p.id || '"') END AS drift
       FROM phones p JOIN rooms r ON r.code=p.room WHERE p.room=?2 AND p.token=?3 AND p.touched>0 AND r.expires>?4`).bind(seen,room,token,now).first<GuestState>()
     if(!row)return closed()
-    if(act==='poll' && (row.sound!==sound || row.aspect!==aspect || row.touched<now-1550 || (row.seen!==seen && seen===row.rev))){
-      await db.prepare(`UPDATE phones SET touched=?1,seen=MAX(seen,?2),sound=?6,aspect=?7
+    if(act==='poll' && (row.piano!==piano || row.sound!==sound || row.aspect!==aspect || row.touched<now-1550 || (row.seen!==seen && seen===row.rev))){
+      await db.prepare(`UPDATE phones SET touched=?1,seen=MAX(seen,?2),sound=?6,aspect=?7,piano=?8
         WHERE room=?3 AND token=?4 AND touched>0 AND (touched>?5 OR
-        (SELECT count(*) FROM phones WHERE room=?3 AND touched>?5)<100)`).bind(now,Math.min(seen,row.rev),room,token,now-windowMs,sound,aspect).run()
+        (SELECT count(*) FROM phones WHERE room=?3 AND touched>?5)<100)`).bind(now,Math.min(seen,row.rev),room,token,now-windowMs,sound,aspect,piano).run()
     }
     const cue=row.rev===seen?undefined:{start:row.starts,steps:row.steps?JSON.parse(row.steps):[off]}
-    return respond({id:row.id,rev:row.rev,cue,drift:row.drift?JSON.parse(row.drift):undefined})
+    // Notes are independent of the room show. A blackout invalidates every old note.
+    const notes=act==='poll' && row.notes!=='[]' ? (JSON.parse(row.notes) as Note[])
+      .filter(n=>n.rev===row.rev && n.at>now-1450 && n.at<=now+400) : undefined
+    return respond({id:row.id,rev:row.rev,cue,notes,drift:row.drift?JSON.parse(row.drift):undefined})
   }
   if(typeof host!=='string' || !/^[0-9a-f]{48}$/.test(host))return denied()
   const owner=await db.prepare('SELECT rev,expires FROM rooms WHERE code=? AND owner=? AND expires>?').bind(room,host,now).first<{rev:number,expires:number}>()
@@ -231,12 +244,28 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
         if(x<0||y<0||w<.0001||h<.0001||x+w>1.00001||y+h>1.00001||aspect<.04)return fail('Invalid crop.')
       }
     }
-    const saved=await db.prepare('UPDATE rooms SET drift=? WHERE code=? AND owner=? AND rev=? AND starts>0 AND starts+16000>? RETURNING rev')
+    const saved=await db.prepare(`UPDATE rooms SET drift=? WHERE code=? AND owner=? AND rev=? AND starts>0
+      AND (starts+16000>? OR instr(cues,'"explore":true')>0) RETURNING rev`)
       .bind(JSON.stringify(views),room,host,body.rev,now).first()
     return respond({ok:!!saved})
   }
+  if(act==='strike'){
+    const {id,midi,rev,at}=body
+    if(!Number.isSafeInteger(id)||id<1||!Number.isInteger(midi)||midi<48||midi>96||
+      !Number.isSafeInteger(rev)||!Number.isSafeInteger(at))return fail('Invalid piano key.')
+    if(rev!==owner.rev||at<now-1450||at>now+400)return respond({ok:false,late:true})
+    // Append atomically so multiple fingers can play without overwriting each other.
+    // The queue is bounded, and only this guest's own poll can read it.
+    const note:Note={key:crypto.randomUUID(),midi,rev,at}
+    const result=await db.prepare(`UPDATE phones SET notes=json_insert(
+      CASE WHEN json_array_length(notes)>=10 THEN json_remove(notes,'$[0]') ELSE notes END,
+      '$[#]',json(?)) WHERE room=? AND id=? AND touched>?
+      AND EXISTS(SELECT 1 FROM rooms WHERE code=? AND rev=?) RETURNING piano`)
+      .bind(JSON.stringify(note),room,id,now-windowMs,room,rev).first<{piano:number}>()
+    return respond({ok:!!result,piano:result?.piano})
+  }
   if(act==='status'){
-    const list=await db.prepare('SELECT id,seen,touched,sound,aspect FROM phones WHERE room=? AND touched>? ORDER BY id').bind(room,now-windowMs).all()
+    const list=await db.prepare('SELECT id,seen,touched,sound,aspect,piano FROM phones WHERE room=? AND touched>? ORDER BY id').bind(room,now-windowMs).all()
     return respond({phones:list.results,rev:owner.rev,expires:owner.expires})
   }
   if(act==='close'){
