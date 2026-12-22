@@ -132,7 +132,7 @@
       </svg>
       <p class="room">Room <strong id="code"></strong></p>
       <h1>Be part of<br><span>the light show.</span></h1>
-      <p class="instructions">Face the host’s camera. Tap for controls. Joining preloads the 7 MB show video.</p>
+      <p class="instructions">Face the host’s camera. Tap for controls. Joining preloads the 5.6 MB show video.</p>
       <label id="entry" hidden>Room code
         <input id="roomInput" type="text" inputmode="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
       </label>
@@ -144,7 +144,7 @@
         <p id="steps"></p>
       </details>
       <a id="another" href="/join.html?display=1">Use another room code</a>
-      <small style="display:block;color:#a2b1cd">AstraLights · Display 23</small>
+      <small style="display:block;color:#a2b1cd">AstraLights · Display 24</small>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
   </main>
@@ -155,7 +155,7 @@
   </dialog>
   <audio id="carol" preload="auto" src="/carol.mp3?v=16" playsinline></audio>
   <section id="light" tabindex="0" aria-label="Light show. Tap to show sound and exit controls." hidden>
-    <video id="film" playsinline webkit-playsinline muted preload="none" disablepictureinpicture src="/tibo.mp4" hidden></video>
+    <video id="film" playsinline webkit-playsinline muted preload="none" disablepictureinpicture data-src="/tibo.mp4?v=24" hidden></video>
     <button id="videoRetry" hidden>Tap to start video</button>
     <canvas id="scene" hidden></canvas>
     <div id="place" hidden><span>My position</span><strong id="ordinal"></strong><span id="outOf"></span></div>
@@ -163,7 +163,7 @@
     <footer hidden id="tray"><span id="status" role="status"></span><button id="mute" type="button">Enable bells</button><button id="testBell" type="button">Test sound</button><button id="expand" type="button">Full screen</button><button id="leave" type="button">Leave</button></footer>
   </section>
   <script type="module">
-    import {playFilm,filmLength} from './film.js?v=23';
+    import {playFilm,filmLength,prepareFilm} from './film.js?v=24';
     import {speaker} from './phone-audio.js?v=16';
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
@@ -265,7 +265,7 @@
       s.quiet?.();s.quiet=null;s.route=null;s.audioFlight=false;
     }
     function stopShow(s) {
-      s.inbox.stop();clearTimeout(s.fade);
+      s.inbox.stop();clearTimeout(s.fade);clearTimeout(s.filmEnd);
       $('tone').classList.remove('ringing');
       stopAudio(s);
       s.stopScene?.();s.stopScene=null;
@@ -531,7 +531,11 @@
           $('outOf').textContent='of '+next.place.total+' phones';
         }
         if(next.at===30000&&s.cue.steps[0]?.scene?.kind==='film'){
-          s.stopScene?.();s.stopScene=null;$('testBell').hidden=false;
+          // Give the decoder time to finish the final syllable. A new cue,
+          // blackout or Leave still cancels playback immediately.
+          s.filmEnd=setTimeout(()=>{
+            s.stopScene?.();s.stopScene=null;$('testBell').hidden=false;
+          },650);
         }
         if(next.at===0 && (next.bells || next.scene || next.color!==dark)) controls(false);
       }
@@ -560,7 +564,7 @@
         if (!s.cue?.steps.length) paint();
       }
       const scene=s.cue?.steps?.[0]?.scene;
-      if(scene && Array.isArray(data.drift) && (data.drift.length===5 || data.drift.length===7)){
+      if(scene && scene.kind!=='film' && Array.isArray(data.drift) && (data.drift.length===5 || data.drift.length===7)){
         const [x,y,w,h,ratio]=data.drift;
         if(x!==scene.x || y!==scene.y || w!==scene.w || h!==scene.h || ratio!==scene.ratio){
           // Only recreate the drawing. Keep the synchronized clock and audio.
@@ -587,6 +591,15 @@
 
     function disconnected(s) {
       if (active !== s) return;
+      // A short relay outage must not cut off a locally buffered movie.
+      if(!document.hidden && s.stopScene && s.cue?.steps[0]?.scene?.kind==='film'){
+        const left=s.start+filmLength-Date.now()-s.offset;
+        if(left>0){
+          clearTimeout(s.watchdog);
+          s.watchdog=setTimeout(()=>disconnected(s),left+750);
+          $('status').textContent='Reconnecting…';return;
+        }
+      }
       stopShow(s);controls();s.offline = true;
       s.index = 0; // Restore the current step even if the revision has not changed.
       clearTimeout(s.stepTimer);
@@ -595,7 +608,7 @@
     }
 
     function relay(act, s, options = {}) {
-      const body = {act, room, token:s.token, edgeVersion:21, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
+      const body = {act, room, token:s.token, edgeVersion:21, filmReady:!!s.film?.ready, piano:!!pianoReady(), sound:!!soundReady(),aspect:Math.round(1000*($('light').clientWidth||innerWidth)/Math.max(1,$('light').clientHeight||innerHeight))};
       if (act === 'poll') body.seen = s.rev;
       return fetch('/api/relay', {
         method:'POST', headers:{'Content-Type':'application/json'},
@@ -631,7 +644,8 @@
         const live=scene?.live && (scene.explore || Date.now()+s.offset<s.start+16000);
         if (active === s) {
           const quick=!s.offline && s.id!=null && (s.id<=16 || Date.now()<s.fastUntil);
-          s.pollTimer=setTimeout(()=>poll(s),Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
+          const filmPlaying=scene?.kind==='film' && Date.now()+s.offset<s.start+filmLength;
+          s.pollTimer=setTimeout(()=>poll(s),filmPlaying?360:Number.isInteger(scene?.rim)&&live?75:scene?.explore?95:live?165:quick?105:520);
         }
       }
     }
@@ -654,7 +668,7 @@
       $('status').textContent = 'Joining…';
       controls(false);fitDisplay();fullscreen();
       const video=$('film');
-      if(video.preload==='none'){video.preload='auto';video.load()}
+      if(video.dataset?.src)s.film=prepareFilm(video);
       paint();
       keepAwake();
       s.watchdog = setTimeout(() => disconnected(s), 5000);
@@ -664,7 +678,7 @@
     function stop(error = '', notify = true) {
       const s = active;
       if (!s) return;
-      active = null;stopShow(s);controls(false);
+      active = null;stopShow(s);s.film?.dispose();controls(false);
       soundVersion++;mediaReady=false;mediaPending=false;rewind();
       if(audioCtx){audioCtx.onstatechange=null;audioCtx.close().catch(()=>{});audioCtx=null;}
       if($('help').open)$('help').close();

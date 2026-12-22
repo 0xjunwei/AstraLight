@@ -43,7 +43,7 @@ export function demoServer(){
      // Mobile Safari probes the audio file with byte-range requests.
      const range=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/)
      if(name.endsWith('.mp3')||name.endsWith('.mp4'))headers['Accept-Ranges']='bytes'
-     if(name.endsWith('.mp3')&&range){
+     if(headers['Accept-Ranges']&&range){
        const start=Number(range[1]),end=Math.min(bytes.length-1,Number(range[2]||bytes.length-1))
        if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+bytes.length}).end()
        headers['Content-Range']='bytes '+start+'-'+end+'/'+bytes.length

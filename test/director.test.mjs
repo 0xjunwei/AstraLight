@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {audience,crowdScore} from '../public/director.js'
 import {arrange,scoreShow} from '../public/conduct.js'
-import {filmRate,filmRect,filmLength} from '../public/film.js'
+import {filmSpeaker,filmRect,filmLength,prepareFilm,playFilm} from '../public/film.js'
 import {followEdges} from '../public/edges.js'
 import {roomMotion} from '../public/room-motion.js'
 import {program,decode} from '../public/sweep.js'
@@ -56,8 +56,6 @@ test('a staggered wall keeps uniform scale and the physical gap, including film 
  assert.ok(Math.abs(a.left-b.left-150)<.001)
  assert.ok(Math.abs(a.top-b.top-550)<.001)
  assert.ok(a.top>0)
- assert.equal(filmRate(.01),1)
- assert.ok(filmRate(.1)>1&&filmRate(-.1)<1)
 })
 test('partial or pinched pink outlines are held, a true full-width return is accepted',()=>{
  const w=640,h=480,raw=new Uint8ClampedArray(w*h*4)
@@ -96,4 +94,40 @@ test('coherent camera drift does not erase small phones in the seven-step crowd 
  const result=decode(ids,frames,w,h)
  assert.equal(result.size,99);assert.equal(result.has(8),false)
  for(const [id,p] of result)assert.equal(Math.round(p.x*w),48+((id-1)%10)*96)
+})
+test('the lead speaker prioritizes enabled audio, buffered video and stable join order',()=>{
+ const phones=[{id:1,filmReady:true,sound:0},{id:7,sound:1},{id:6,sound:1,filmReady:true},{id:3,sound:1,filmReady:true}]
+ assert.equal(filmSpeaker(phones),3)
+ assert.equal(filmSpeaker(phones.reverse()),3)
+ assert.equal(filmSpeaker(phones.filter(p=>p.id===1||p.id===7)),7)
+})
+test('a movie keeps its native clock while the network clock jitters and the phone rotates',async t=>{
+ const old=globalThis.window
+ t.after(()=>{globalThis.window=old})
+ globalThis.window=new EventTarget()
+ let time=0,plays=0,position=0,seeks=0
+ const video=Object.assign(new EventTarget(),{
+   dataset:{src:'data:video/mp4;base64,AAAA'},parentElement:{clientWidth:950,clientHeight:400},
+   style:{},readyState:0,pause(){},removeAttribute(){},
+   async play(){plays++},load(){this.readyState=4;this.dispatchEvent(new Event('loadedmetadata'))}
+ })
+ Object.defineProperty(video,'currentTime',{get:()=>position,set:v=>{seeks++;position=v}})
+ Object.defineProperty(video,'playbackRate',{set:()=>assert.fail('unexpected tempo change')})
+ const item=prepareFilm(video)
+ const scene={x:0,y:0,w:1,h:1,fit:true,ratio:16/9}
+ const end=playFilm(video,scene,()=>time,()=>true,null)
+ await new Promise(r=>setTimeout(r,50))
+ assert.equal(item.ready,true)
+ assert.equal(video.muted,false)
+ for(let i=0;i<5;i++){
+   position=i*3;time=position*1000+450
+   window.dispatchEvent(new Event('resize'))
+   await new Promise(r=>setTimeout(r,145))
+ }
+ assert.equal(plays,1);assert.equal(seeks,0)
+ end();assert.equal(video.hidden,true)
+ time=7000
+ const replay=playFilm(video,scene,()=>time,()=>false,null)
+ assert.equal(position,7);assert.equal(video.muted,true)
+ replay();item.dispose()
 })

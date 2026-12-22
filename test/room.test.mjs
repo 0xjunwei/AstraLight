@@ -220,3 +220,14 @@ test('camera rejects out-of-frame and malformed native measurements',()=>{
    assert.throws(()=>unpack(new Uint8Array([...bytes,255,216,255,217])),/outlines/)
  }
 })
+test('director sees download readiness independently of piano and edge support',async t=>{
+ const send=setup(t)
+ const {room,host}=await send('create')
+ const guest={room,token:'e'.repeat(32),edgeVersion:21,piano:true,sound:true,filmReady:false}
+ await send('join',guest)
+ const state=async()=> (await send('status',{room,host})).phones[0]
+ assert.equal((await state()).filmReady,false)
+ await send('poll',{...guest,filmReady:true})
+ const {piano,sound,edgeVersion,filmReady}=await state()
+ assert.deepEqual([piano,sound,edgeVersion,filmReady],[1,1,21,true])
+})

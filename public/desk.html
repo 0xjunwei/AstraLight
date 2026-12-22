@@ -227,7 +227,7 @@ select option{background:#101c37;color:#f6f9ff}
 <h2>Make the room your canvas</h2>
 <p>Play a wave in join order, or start the camera and scan the screens to use their positions.</p>
 </div>
-<canvas id="overlay"></canvas><canvas id="cinema" hidden></canvas><video id="previewFilm" hidden playsinline muted preload="none" src="/tibo.mp4"></video>
+<canvas id="overlay"></canvas><canvas id="cinema" hidden></canvas><video id="previewFilm" hidden playsinline muted preload="none" data-src="/tibo.mp4?v=24"></video>
 </div>
 <div id="piano" role="region" aria-labelledby="pianoTitle">
 <div class="strip"><h3 id="pianoTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16m6-16v16"/><path d="M9 4v9m6-9v9" stroke-width="4"/></svg>Room piano</h3>
@@ -263,6 +263,7 @@ select option{background:#101c37;color:#f6f9ff}
 </div>
 <div class="options">
 <label id="filmOption"><input type="checkbox" id="filmFit" checked> Fit whole video</label>
+<label id="filmGroup" hidden title="Use one speaker for nearby phones to avoid echo."><input type="checkbox" id="filmAll"> Sound on all phones</label>
 <label id="rimOption" hidden title="Use a thin coloured edge to separate each active screen from its case and browser bars."><input type="checkbox" id="rim" checked> Track illuminated edges</label>
 <label id="liveOption" title="Off by default. Follow screen edges during the show. Enable dots if glare or fast movement makes tracking unreliable." hidden><input type="checkbox" id="cornerDots"> Use corner dots for tracking</label>
 <label><input id="bellsOn" type="checkbox" checked> <span id="soundLabel">Bells follow Santa</span></label>
@@ -351,5 +352,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=23"></script>
+<script type="module" src="/host.js?v=24"></script>
 </body></html>

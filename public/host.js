@@ -1,5 +1,5 @@
 import {audience,crowdScore} from './director.js?v=23'
-import {playFilm,filmLength} from './film.js?v=23'
+import {playFilm,filmLength,filmSpeaker} from './film.js?v=24'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
 import {createKeyboard} from './keyboard.js?v=23'
 import {initLens} from './lens-host.js?v=23'
@@ -255,7 +255,7 @@ function finish(){
  flight=null;moving=null;$('trackingInfo').textContent=''
  stopTheatre()
  busy=false;flash=0;scanning=false;candidates=[];scanStatus='';trackingAt=performance.now()+1300
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots','rim']) $(id).disabled=false
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','filmFit','filmAll','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots','rim']) $(id).disabled=false
  $('progress').textContent=''
  render()
 }
@@ -276,7 +276,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelect
 async function run(action,local=false) {
  if(!clients.length && !local){say('Scan the code and join from a phone first.');return}
  cancel();const t=task;busy=true;render()
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots','rim']) $(id).disabled=true
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','filmFit','filmAll','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots','rim']) $(id).disabled=true
  try {await action(t)}
  catch(e){if(t===task){fail(e)}}
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
@@ -291,7 +291,7 @@ function render(){
  const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
  const warning=$('edgeNotice')
  warning.hidden=!outdated.length
- const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 23 on the join page.':''
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 24 on the join page.':''
  if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
@@ -912,9 +912,10 @@ function tuning(kind){
 }
 function controlsFor(kind){
  $('filmOption').hidden=kind!=='film'
+ $('filmGroup').hidden=kind!=='film'||clients.length<2||!$('bellsOn').checked
  const santa=kind==='santa',custom=gapMode()!=='touch'&&$('gaps').value==='custom'
  $('tuning').hidden=kind==='lights'
- $('soundLabel').textContent=santa?'Bells follow Santa':kind==='film'?'Video sound on phones':'Jingle Bells on phones'
+ $('soundLabel').textContent=santa?'Bells follow Santa':kind==='film'?'Movie audio':'Jingle Bells on phones'
  $('flightHint').hidden=!santa
  $('gapSlider').hidden=!custom
  $('gapValue').textContent=$('gapSize').value+'%'
@@ -925,6 +926,7 @@ function controlsFor(kind){
  $('densityValue').textContent=Math.round(density*100)+'%'
  $('gapInfo').textContent=custom?'Gap as a percentage of the short edge of a phone.':''
 }
+$('filmAll').onchange=$('bellsOn').onchange=showInfo
 $('gaps').onchange=$('gapSize').oninput=showInfo
 $('density').oninput=$('rate').oninput=()=>{
  settings[$('showKind').value]={rate:Number($('rate').value)/100,density:Number($('density').value)/100}
@@ -946,8 +948,13 @@ function showInfo(){
  $('checkPhones').hidden=!count
  $('ready').textContent=count?ready+' of '+count+' phones sound-ready':stream?'Join a phone to begin':'Join a phone or preview here'
  $('ready').title=count?'Sound enabled on '+(clients.filter(p=>p.sound).map(p=>num(p.id)).join(', ')||'no phones'):''
- if(busy)return
  const kind=$('showKind').value
+ if(kind==='film' && count){
+   const prepared=clients.filter(p=>p.filmReady).length
+   const old=clients.filter(p=>p.filmReady===undefined)
+   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 24':'')
+ }
+ if(busy)return
  controlsFor(kind)
  $('liveOption').hidden=kind==='lights'||kind==='film'
  $('rimOption').hidden=kind!=='fireworks'||!stream||!count||count>4||$('cornerDots').checked
@@ -965,7 +972,10 @@ function showInfo(){
  $('orderInfo').textContent=(a.all?'Camera order':'Join order')+' · '+a.rows+(a.rows===1?' row':' rows')+' · '+seq
  if(kind==='santa' && a.rows>1)$('orderInfo').textContent+=' · Shared sky across rows'
  else if(kind==='santa' && count>1)$('orderInfo').textContent+=' · Left to right · '+clients.filter(c=>c.aspect>1000).length+' landscape'
- if(kind==='film')$('orderInfo').textContent+=' · 30 s · Fixed video wall · Keep screens still'
+ if(kind==='film'){
+   const audio=!$('bellsOn').checked?'Muted':!ready?'Enable sound on a phone':$('filmAll').checked&&count>1?'All speakers':'Speaker '+num(filmSpeaker(clients))
+   $('orderInfo').textContent+=' · 30 s · '+audio+' · Keep screens still'
+ }
  else if(kind!=='lights')$('orderInfo').textContent+=!stream?' · Fixed layout without dots':count<=16?($('cornerDots').checked?' · Corner dots on':!$('rimOption').hidden&&$('rim').checked?' · Illuminated edges':' · Screen edges · No dots during playback'):kind==='snow'?' · Blue screen tracking':' · Fixed layout above 16 phones'
  if(stream && !a.all && kind!=='lights')$('orderInfo').textContent+=' · Play scans the screens first'
 }
@@ -1045,6 +1055,15 @@ function startPerformance(local,explore=false,quick=false){
    }
    if(!local && !clients.length){say('No phones awake. Reopen the phone page and play again.');return}
    if(explore&&!canFollow()){say('Check the camera and joined phones before exploring.');return}
+   if(movie&&!local){
+     const deadline=performance.now()+6500
+     while(clients.some(p=>p.filmReady===false)&&performance.now()<deadline){
+       say('Buffering video · '+clients.filter(p=>p.filmReady).length+' / '+clients.length+' ready')
+       await sleep(220)
+       if(t!==task)return
+     }
+     if(!clients.length){say('No phones awake. Join again before playing.');return}
+   }
    const initial=tagList()
    if(!tagged && individual && kind==='fireworks' && initial.length<=4 && $('rim').checked)for(const p of initial)p.rim=p.tag
    if(tagged)for(const p of initial){
@@ -1058,11 +1077,14 @@ function startPerformance(local,explore=false,quick=false){
    $('showTrack').hidden=explore
    $('stopShow').onclick=local?()=>{cancel();say('Preview stopped.')}:blackout
    let start
+   const speakerId=movie&&music&&(!$('filmAll').checked||clients.length===1)?filmSpeaker(clients):null
+   const soundtrack=speakerId?' · Speaker '+num(speakerId):' · All speakers'
    if(local){
      start=now()+400
    }else{
      say('Sending the show to '+box.tiles.length+(box.tiles.length===1?' phone…':' phones…'))
      const cues=scoreShow(box.tiles,kind,music,$('track').checked,movie?{fit:$('filmFit').checked}:tuning(kind),plan)
+     if(speakerId)for(const {id} of box.tiles)if(id!==speakerId)delete cues[id][0].bells
      const tracked=individual && canFollow() && box.all
      const live=tracked || (!fixed && kind==='snow' && stream && box.all)
      if(tracked)for(const {id,tag,dot,rim} of initial){
@@ -1078,7 +1100,7 @@ function startPerformance(local,explore=false,quick=false){
          cues[p.id]=[{...frame(0,dark,false),scene}]
        }
      }
-     const reply=await send(cues,explore?900:movie?4600:2800)
+     const reply=await send(cues,explore?900:movie?(clients.every(p=>p.filmReady)?2200:4600):2800)
      if(t!==task)return
      start=reply.start
      exploring=explore
@@ -1120,7 +1142,7 @@ function startPerformance(local,explore=false,quick=false){
        previous=beat
        if(ms<0)say(title+' starts in '+Math.ceil(-ms/1000)+'…')
        else{
-         say((local?'Preview · ':'')+title+' · '+(Math.floor(ms/1000)+1)+' / '+(duration/1000)+' s'+orderNote+(!local && music?(movie?' · Film audio':plan?' · Bells follow Santa':' · Bells on phones'):''))
+         say((local?'Preview · ':'')+title+' · '+(Math.floor(ms/1000)+1)+' / '+(duration/1000)+' s'+orderNote+(!local && music?(movie?soundtrack:plan?' · Bells follow Santa':' · Bells on phones'):''))
          if(kind==='lights' && local){
            display.hidden=false;display.width=1120;display.height=630
            for(const [i,tile] of box.tiles.entries()){
@@ -1267,6 +1289,7 @@ function updateDeck(){
  })
  const received=clients.filter(c=>plan?.cues[c.id]&&c.seen===plan.rev).length
  $('ack').textContent=plan&&Object.keys(plan.cues).length&&n&&!clock?.local?received+' / '+Object.keys(plan.cues).length+' received':n?clients.filter(c=>c.sound===1).length+' audio ready':''
+ if(!busy&&n)$('ack').textContent=clients.filter(p=>p.filmReady).length+' / '+n+' video ready'
  $('signal').textContent=clock?clock.title:scanning?'Scanning':busy?'Preparing…':n?'Ready':'Preview'
  $('elapsed').value=clock?Math.max(0,Math.min(1,(now()-clock.start)/clock.duration)):0
 }
@@ -1324,7 +1347,7 @@ for(const [i,id] of ['zone0','zone1','zone2','whole'].entries()){
 }
 
 function boot(){
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','23')
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','24')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

@@ -8,28 +8,71 @@ export function filmRect(scene,w,h){
  return {width,height,left:(w-width)/2+(.5-scene.x-scene.w/2)*ratio*pixels,
    top:(h-height)/2+(.5-scene.y-scene.h/2)*pixels}
 }
-export function filmRate(seconds){
- return Math.abs(seconds)<.038?1:Math.max(.94,Math.min(1.06,1+seconds*.36))
-}
-export function playFilm(video,scene,elapsed,sound,retry,reason){
- let closed=false,pending=false,blocked=false,silent=false,timer,lastSeek=-Infinity,lastSize=''
- const layer=video.parentElement
- // A small, blurred copy fills unused space without hiding captions or
- // asking the device to decode a second stream.
- const halo=scene.fit?document.createElement('canvas'):null
- if(halo){
-   halo.width=48;halo.height=27
-   halo.style.cssText='position:absolute;inset:-9%;width:118%;height:118%;filter:blur(22px) brightness(.48);pointer-events:none;background:#030710'
-   layer.insertBefore(halo,video)
+
+// Load once on join. A local Blob lets the decoder read even when the relay
+// or mobile data drops. Some browsers only allow direct media URLs.
+const sources=new WeakMap()
+export function prepareFilm(video){
+ if(sources.has(video))return sources.get(video)
+ const url=video.dataset.src
+ const item={ready:false,controller:new AbortController()}
+ sources.set(video,item)
+ video.preload='auto'
+ const valid=()=>sources.get(video)===item
+ const direct=()=>{
+   if(!valid()||item.direct)return
+   item.direct=true
+   item.ready=false
+   video.src=url
+   video.load()
  }
+ const loaded=()=>{
+   if(valid()&&(!item.direct||video.readyState>=4))item.ready=true
+ }
+ const failed=()=>{item.ready=false;direct()}
+ video.addEventListener('loadedmetadata',loaded)
+ video.addEventListener('canplaythrough',loaded)
+ video.addEventListener('error',failed)
+ const timeout=setTimeout(()=>item.controller.abort(),15000)
+ item.dispose=()=>{
+   sources.delete(video)
+   clearTimeout(timeout);item.controller.abort()
+   video.removeEventListener('loadedmetadata',loaded)
+   video.removeEventListener('canplaythrough',loaded)
+   video.removeEventListener('error',failed)
+   video.removeAttribute('src');video.load()
+   if(item.blob)URL.revokeObjectURL(item.blob)
+ }
+ fetch(url,{signal:item.controller.signal}).then(async response=>{
+   if(!response.ok)throw Error('Media unavailable')
+   const bytes=await response.blob()
+   if(!valid()||item.direct)return
+   if(!bytes.size)throw Error('Empty video')
+   item.blob=URL.createObjectURL(bytes)
+   video.src=item.blob
+   video.load()
+ }).catch(direct).finally(()=>clearTimeout(timeout))
+ return item
+}
+
+// Avoid several speakers playing the same vocals with slightly different
+// output latency. The operator can still opt into sound on every phone.
+export function filmSpeaker(phones){
+ const priority=p=>2*Number(!!p.sound)+Number(!!p.filmReady)
+ return [...phones].sort((a,b)=>priority(b)-priority(a)||a.id-b.id)[0]?.id
+}
+
+export function playFilm(video,scene,elapsed,sound,retry,reason){
+ let closed=false,pending=false,blocked=false,silent=false,timer,started=false
+ const layer=video.parentElement
+ prepareFilm(video)
  function fit(){
-   const w=layer.clientWidth,h=layer.clientHeight,key=w+'x'+h
-   if(!w||!h||lastSize===key)return
-   lastSize=key
+   const w=layer.clientWidth,h=layer.clientHeight
+   if(!w||!h)return
    const rect=filmRect(scene,w,h)
    for(const k in rect)video.style[k]=rect[k]+'px'
  }
- const message=label=>{
+ function message(label){
    if(!retry){if(label)reason?.(label);return}
    retry.textContent=label
    retry.hidden=!label
@@ -37,66 +80,84 @@ export function playFilm(video,scene,elapsed,sound,retry,reason){
  function close(){
    if(closed)return
    closed=true;clearTimeout(timer)
-   halo?.remove()
    if(retry)retry.onclick=null
    message('')
-   video.pause();video.playbackRate=1;video.muted=true;video.hidden=true
    video.removeEventListener('error',bad)
+   video.removeEventListener('ended',close)
+   video.removeEventListener('loadedmetadata',metadata)
+   video.removeEventListener('loadstart',launch)
+   video.pause();video.muted=true;video.hidden=true
    window.removeEventListener('resize',fit)
    window.visualViewport?.removeEventListener('resize',fit)
  }
- function bad(){if(!closed){blocked=true;message('Video unavailable · tap to retry')}}
- function sync(){
-   const target=Math.max(0,elapsed()/1000)
-   if(!video.readyState||video.seeking||!Number.isFinite(target))return
-   const error=target-video.currentTime
-   if(Math.abs(error)>.24 && target-lastSeek>.65){
-     video.currentTime=target;lastSeek=target;video.playbackRate=1
-   }else video.playbackRate=filmRate(error)
+ function bad(){
+   if(closed||!video.error)return
+   blocked=true;message('Video unavailable · tap to retry')
  }
- function start(){
+ function play(){
    if(closed||pending||blocked)return
-   video.muted=silent||!sound()
-   sync()
    pending=true
+   video.muted=silent||!sound()
    video.play().then(()=>{
-     if(!closed&&!blocked){sync();message(silent&&sound()?'Tap for video sound':'')}
+     pending=false
+     if(closed)return
+     started=true
+     message(silent&&sound()?'Tap for video sound':'')
    }).catch(()=>{
+     pending=false
      if(closed||blocked)return
-     if(!video.muted){silent=true;video.muted=true}
+     if(!video.muted){silent=true;play()}
      else{blocked=true;message('Tap to start video')}
-   }).finally(()=>{pending=false})
+   })
  }
  function enable(){
    if(closed||elapsed()>=filmLength)return
-   if(video.error)video.load()
    silent=false;blocked=false;message('')
-   if(elapsed()>=0){video.hidden=false;start()}
+   if(video.error){started=false;video.load();return}
+   if(!started)return launch()
+   // Unmute in the gesture, without interrupting or re-seeking the song.
+   video.muted=!sound()
+   if(video.paused)play()
  }
- if(retry)retry.onclick=enable
- function tick(){
-   if(closed)return
+ function metadata(){
+   // On a slow connection play() can be pending when metadata finally
+   // arrives. Set the initial position before the first frame in that case.
+   if(!closed&&!started&&pending){
+     const ms=elapsed()
+     if(ms>=filmLength)return close()
+     if(ms>120)video.currentTime=ms/1000
+     return
+   }
+   launch()
+ }
+ function launch(){
+   if(closed||started||pending||blocked)return
+   clearTimeout(timer)
    const ms=elapsed()
    if(ms>=filmLength)return close()
-   if(ms>=0){
-     fit()
-     video.hidden=false
-     if(halo&&video.readyState>=2)try{halo.getContext('2d').drawImage(video,0,0,48,27)}catch{}
-     if(!blocked&&!pending){
-       if(video.paused&&!video.ended)start()
-       else if(!video.ended)sync()
-     }
-     if(!sound()&&!video.muted)video.muted=true
+   if(ms<0){timer=setTimeout(launch,Math.min(-ms,400));return}
+   if(!video.readyState){
+     if(video.src){video.hidden=false;fit();play()}
+     else message('Loading video…')
+     return
    }
-   timer=setTimeout(tick,ms<0?Math.min(-ms,250):135)
+   // A single seek is permitted before starting a late participant. After
+   // launch the native media clock owns both tracks, even on a noisy relay.
+   if(ms>120)video.currentTime=ms/1000
+   video.hidden=false;fit()
+   play()
  }
- video.pause();video.hidden=true;video.muted=true;video.playbackRate=1
+ if(retry)retry.onclick=enable
+ video.pause();video.hidden=true;video.muted=true
  video.addEventListener('error',bad)
- if(video.error||video.readyState===0)video.load()
- else video.currentTime=0
+ video.addEventListener('ended',close)
+ video.addEventListener('loadedmetadata',metadata)
+ video.addEventListener('loadstart',launch)
+ if(video.error)video.load()
+ else if(video.readyState&&video.currentTime>0)video.currentTime=0
  window.addEventListener('resize',fit)
  window.visualViewport?.addEventListener('resize',fit)
  close.enable=enable
- tick()
+ launch()
  return close
 }

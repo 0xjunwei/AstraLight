@@ -13,9 +13,10 @@ const liveFor=4*60*60*1000
 const windowMs=5500
 // The existing client capability integer reserves -1 for legacy phones.
 // Keep bit 0 for piano readiness and expose the edge protocol separately.
-const edgeFlag=2
+const edgeFlag=2,filmClient=4,filmBuffered=8
 function clientCapabilities(value:number){
-  return {piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0}
+  return {piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
+    filmReady:value>=0&&(value&filmClient)?!!(value&filmBuffered):undefined}
 }
 
 function validFlight(value:unknown):value is {lanes:number[],pass:number[]}{
@@ -192,7 +193,8 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       return respond({ok:true})
     }
     const sound=body.sound===true?1:0
-    const piano=typeof body.piano==='boolean'?(Number(body.piano)|(body.edgeVersion===21?edgeFlag:0)):-1
+    const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
+    const piano=typeof body.piano==='boolean'?(Number(body.piano)|film|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
       // Allocate only inside the insert. Concurrent joins never share a number.
