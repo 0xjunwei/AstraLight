@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090d19">
+  <link rel="manifest" href="/display.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="AstraLights">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Join the lights · AstraLights</title>
   <style>
     :root { color-scheme:dark; background:#090d19; color:#f5f7ff; font:16px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; --gold:#ffdc83; --cyan:#84f1eb }
@@ -49,6 +54,10 @@
     #place{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#09172c;line-height:1.14;font-size:clamp(18px,5vmin,50px);font-weight:700}
     #place strong{font-size:48vmin;letter-spacing:-.07em}
     #scene {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+    .displayHelp {max-width:33ch;margin:6px auto 8px;color:#c6d3ed;font-size:14px}
+    .displayHelp summary {color:var(--cyan);cursor:pointer;padding:6px}
+    @media(display-mode:standalone),(display-mode:fullscreen){.displayHelp{display:none}}
+    #light { width:var(--visible-w,100%);height:var(--visible-h,100dvh);left:var(--visible-x,0px);top:var(--visible-y,0px);right:auto;bottom:auto }
     .choice {display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;color:#e9e3ce;font-size:15px}
     #soundChoice {accent-color:var(--gold);height:18px;width:18px}
     .choice + #join{margin-top:14px}
@@ -116,6 +125,10 @@
       <p id="notice" role="alert" hidden></p>
       <label class="choice"><input type="checkbox" id="soundChoice" checked> Play bells and piano · a sample plays on join</label>
       <button id="join" type="button">Join the lights</button>
+      <details class="displayHelp"><summary>Hide browser bars for the show</summary>
+        <p>On iPhone, open this page in Safari. Choose Share → Add to Home Screen and turn on Open as Web App. Launch AstraLights from its icon and enter the room code.</p>
+        <p>On other phones, tap the display after joining and choose Full screen if available. Set the phone’s orientation before scanning.</p>
+      </details>
       <a href="/">Use another room code</a>
       <p class="privacy">The host can use a camera to locate your screen. This page doesn’t use your camera or microphone.</p>
     </article>
@@ -132,7 +145,7 @@
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {animateScene} from './scene.js?v=19';
+    import {animateScene} from './scene.js?v=20';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
     const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
@@ -357,6 +370,19 @@
         }).catch(fallback);
       }catch{fallback()}
     }
+    // Use the same visible rectangle for the corner scan, show and
+    // aspect sent to the conductor when browser controls expand.
+    function fitDisplay(){
+      const v=window.visualViewport;
+      if(!v||!active||v.width<1||v.height<1)return;
+      const style=$('light').style;
+      for(const [key,n] of [['w',v.width],['h',v.height],['x',v.offsetLeft],['y',v.offsetTop]])
+        style.setProperty('--visible-'+key,n+'px');
+    }
+    window.visualViewport?.addEventListener('resize',fitDisplay);
+    window.visualViewport?.addEventListener('scroll',fitDisplay);
+    window.addEventListener('resize',fitDisplay);
+    document.addEventListener('fullscreenchange',fitDisplay);
     function fullscreen() {
       const el=document.documentElement;
       if(document.fullscreenElement || document.webkitFullscreenElement)return;
@@ -459,6 +485,10 @@
           Object.assign(scene,{x,y,w,h,ratio});
         }
       }
+      if(scene?.kind==='fireworks' && data.geometry){
+        scene.panels=data.geometry.panels.length?data.geometry.panels:undefined;
+        scene.tilt=data.geometry.tilt;
+      }
       if(scene?.kind==='santa'&&data.flight){
         scene.lanes=data.flight.lanes;scene.pass=data.flight.pass;
       }
@@ -534,7 +564,7 @@
       $('welcome').hidden = true;
       $('light').hidden = false;
       $('status').textContent = 'Joining…';
-      controls(false);fullscreen();
+      controls(false);fitDisplay();fullscreen();
       paint();
       keepAwake();
       s.watchdog = setTimeout(() => disconnected(s), 5000);

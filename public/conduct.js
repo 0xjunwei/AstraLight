@@ -78,6 +78,7 @@ function cameraLayout(screen,rows,pins,kind){
  // Correct a common camera roll using the top and bottom edges observed
  // in the scan. Do not mistake staggered phone centres for a tilted room.
  const angles=[]
+ for(const phone of sizes)if(!phone.corners&&Number.isFinite(phone.roll))angles.push(phone.roll)
  for(const phone of sizes)if(phone.corners){
    const {corners}=phone,local=[]
    for(const [l,r] of [[0,1],[3,2]]){

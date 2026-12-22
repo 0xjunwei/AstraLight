@@ -7,7 +7,7 @@ import {relay} from './worker/relay.ts'
 
 const root=new URL('./public/',import.meta.url)
 const assets=new Set(await readdir(root))
-const types={'.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.mp3':'audio/mpeg'}
+const types={'.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.mp3':'audio/mpeg'}
 
 export function demoServer(){
  const db=createDB()

@@ -10,6 +10,9 @@ test('standalone demo serves the camera, room, music and relay',async t=>{
  for(const path of ['/','/desk','/lens.html','/join.html','/sleigh.svg','/sky.svg','/lens-host.js','/host.js?v=11']){
    assert.equal((await fetch(base+path)).status,200,path)
  }
+ const manifest=await fetch(base+'/display.webmanifest')
+ assert.match(manifest.headers.get('content-type'),/manifest/)
+ assert.equal((await manifest.json()).display,'standalone')
  const music=await fetch(base+'/carol.mp3',{headers:{Range:'bytes=0-1'}})
  assert.equal(music.status,206)
  assert.equal((await music.arrayBuffer()).byteLength,2)

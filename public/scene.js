@@ -1,7 +1,8 @@
 import {pose,onstage} from './flight.js?v=14'
 import {displayMotion} from './display-motion.js?v=13'
 import {drawBeacons} from './beacons.js?v=13'
-import {night} from './night.js?v=19'
+import {drawRim} from './rim.js?v=20'
+import {night} from './night.js?v=20'
 import {drawWinter} from './winter.js?v=6'
 const sleigh=typeof Image==='function'?new Image():null
 if(sleigh)sleigh.src='/sleigh.svg?v=8'
@@ -163,6 +164,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
  const tag=preview?undefined:view.tag
  const live=!preview && (view.live===true||Number.isInteger(tag))
  const original=view
+ const launches=new Map()
  const snow=view.kind==='snow', W=view.ratio*1000
  const flakes=snowField(snow?Math.max(500,W):W,snow,view.density)
  const motion=displayMotion(),textures=snow?snowTextures():null
@@ -239,6 +241,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
        }
        ctx.restore()
      }
+     if(!preview&&Number.isInteger(original.rim))drawRim(ctx,w,h,original.rim)
      if(Number.isInteger(tag))drawBeacons(ctx,w,h,tag,original.dot)
    }
    if(locating || ms<0){
@@ -255,14 +258,17 @@ export function animateScene(canvas,view,elapsed,preview=false) {
      ctx.setTransform(w/(W*view.w),0,0,h/(1000*view.h),-windowView.x*w/view.w,-windowView.y*h/view.h)
      // A phone rotated on the table needs the inverse rotation of the
      // panorama about its lit centre. Draw overscan for all four corners.
-     if(view.tilt){
+     if(original.tilt){
        const cx=(windowView.x+view.w/2)*W,cy=(windowView.y+view.h/2)*1000
-       ctx.translate(cx,cy);ctx.rotate(-view.tilt);ctx.translate(-cx,-cy)
-       const pad=Math.sin(Math.abs(view.tilt))*.5
+       ctx.translate(cx,cy);ctx.rotate(-original.tilt);ctx.translate(-cx,-cy)
+       const pad=Math.sin(Math.abs(original.tilt))*.5
        const dx=pad*view.h/view.ratio,dy=pad*view.w*view.ratio
        windowView.x-=dx;windowView.w+=2*dx
        windowView.y-=dy;windowView.h+=2*dy
      }
+     windowView.panels=original.panels
+     windowView.launches=launches
+     windowView.cycle=Math.floor(seconds/16)
      night(ctx,windowView,view.kind==='fireworks'?seconds%16:seconds,W)
      mark();return
    }

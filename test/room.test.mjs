@@ -179,3 +179,25 @@ test('firework geometry reaches the phone and malformed panels are rejected',asy
  scene.tilt=0;scene.panels[2]=1.2
  await send('paint',{room,host,cues,delay:1000},400)
 })
+
+test('moving fireworks retarget the shared launch path without replacing the music cue',async t=>{
+ const send=setup(t),{room,host}=await send('create')
+ const phone={room,token:'7'.repeat(32)}
+ const {id}=await send('join',phone)
+ const scene={kind:'fireworks',live:true,rim:1,x:0,y:0,w:1,h:.45,ratio:1.2}
+ const cues={[id]:[{at:0,color:'#030710',mark:false,scene}]}
+ const {rev}=await send('paint',{room,host,cues,delay:1000})
+ assert.deepEqual((await send('poll',phone)).cue.steps[0].scene,scene)
+ const geometry={panels:[0,0,1,.45,.3,.55,.8,.45],tilt:.02}
+ const views={[id]:[0,0,1,.45,1.2,0,0,geometry]}
+ await send('window',{room,host,rev,views})
+ const packet=await send('poll',{...phone,seen:rev})
+ assert.equal(packet.cue,undefined)
+ assert.equal(packet.flight,undefined)
+ assert.equal(packet.drift.length,7)
+ assert.deepEqual(packet.geometry,geometry)
+ geometry.panels[2]=-1
+ await send('window',{room,host,rev,views},400)
+ scene.rim=4
+ await send('paint',{room,host,cues,delay:1000},400)
+})

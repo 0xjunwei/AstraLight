@@ -70,7 +70,7 @@ export function rocket(i,W,panels){
  const x=target.x+target.w*(.18+.64*u)
  const distance=p=>Math.abs(p.x+p.w/2-x)+.6*(1-p.y-p.h)
  const base=ground.reduce((a,b)=>distance(a)<distance(b)?a:b)
- const fromX=Math.min(base.x+base.w*.84,Math.max(base.x+base.w*.16,x))
+ const fromX=base.x+base.w*(.24+.52*u)
  return {x:W*x,y:1000*(target.y+target.h*(.31+.42*rand(i+12))),
    dx:W*(fromX-x),start:1000*(base.y+base.h*.84)}
 }
@@ -78,12 +78,12 @@ function burst(c,x,y,age,r,i,dx,start){
  const hue=hues[i%hues.length]
  c.save();c.translate(x,y);c.globalCompositeOperation='lighter'
  if(age<0){
-   const k=-age/.95
-   for(let j=0;j<22;j++){
-     const p=k+j*.009
-     c.globalAlpha=(1-j/22)*Math.min(1,(1-k)*4)
+   const k=-age/1.22
+   for(let j=0;j<34;j++){
+     const p=k+j*.008
+     c.globalAlpha=(1-j/34)*Math.min(1,(1-k)*7)
      if(p>1)continue
-     dot(c,dx*p*p+24*sin(p*3),(start-y)*p*p,5-j*.17,j?'#ffae49':'#fffee6')
+     dot(c,dx*p*p+24*sin(p*Math.PI),(start-y)*p*p,6.4-j*.155,j?'#ffae49':'#fffee6')
    }
  }else{
    const fade=Math.max(0,1-age/2.4)
@@ -149,8 +149,15 @@ export function night(c,view,t,W){
    if(view.panels)bay(c,l,r,W,t,(view.y+view.h)*1000)
    for(let i=0;i<23*density;i++){
      const age=t-(.68+Math.min(i/density,15)*.76+Math.max(0,i/density-15)*.43)
-     if(age<-.95||age>2.4)continue
-     const {x,y,dx,start}=rocket(i,W,view.panels)
+     if(age< -1.22||age>2.4)continue
+     // A slide retargets the next rocket without teleporting a burst
+     // that is already in the air. One entry per rocket, even on repeat.
+     let trajectory=view.launches?.get(i)
+     if(!trajectory || trajectory.cycle!==view.cycle){
+       trajectory={...rocket(i,W,view.panels),cycle:view.cycle}
+       view.launches?.set(i,trajectory)
+     }
+     const {x,y,dx,start}=trajectory
      if(Math.max(x,x+dx)<l-540||Math.min(x,x+dx)>r+540)continue
      burst(c,x,y,age,Math.min(335,Math.max(175,W*.29))*(.68+rand(22+i)*.43),i,dx,start)
    }

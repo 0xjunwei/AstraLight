@@ -1,7 +1,7 @@
-import {followEdges} from './edges.js?v=19'
+import {followEdges} from './edges.js?v=20'
 import {stableMap} from './stability.js?v=15'
-import {detectBeacons} from './beacons.js?v=13'
-import {arrange,rotatedPins} from './conduct.js?v=19'
+import {detectBeacons} from './beacons.js?v=20'
+import {arrange,rotatedPins,fireworksLayout} from './conduct.js?v=20'
 
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
 const round=x=>Math.round(x*10000)/10000
@@ -14,10 +14,37 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
  const held=new Set(),tracks=new Map(),anchors=new Map(),members=new Map()
  for(const p of initial){
    anchors.set(p.id,{...pins.get(p.id)})
-   members.set(p.id,{tag:p.tag,dot:p.dot,legacy:p.legacy})
+   members.set(p.id,{rim:p.rim,tag:p.tag,dot:p.dot,legacy:p.legacy})
    tracks.set(p.id,{...pins.get(p.id),miss:0})
  }
- const relative=stableMap(anchors)
+ let relative=stableMap(anchors),refined=false
+ // When both edge IDs are visible, compare separation in the original
+ // camera plane. A common pan, zoom or roll must not slide the artwork.
+ let lastPair
+ function pairedMotion(updates,w,h){
+   const motions=new Map()
+   const pair=[...updates].map(([id,p])=>{
+     const ref=anchors.get(id),prior=lastPair?.get(id)||ref
+     const zoom=Math.sqrt((p.w*p.h)/(ref.w*ref.h))
+     const angle=p.roll-(ref.roll||0)
+     return {id,p,ref,zoom,angle,travel:Math.hypot((prior.x-p.x)*w,(prior.y-p.y)*h)}
+   }).sort((a,b)=>a.travel-b.travel)
+   lastPair=new Map(updates)
+   const [a,b]=pair
+   if(!Number.isFinite(a.zoom+b.zoom)||Math.abs(a.zoom-b.zoom)>.16)return motions
+   const zoom=(a.zoom+b.zoom)/2,angle=(a.angle+b.angle)/2
+   const c=Math.cos(angle)/zoom,s=Math.sin(angle)/zoom
+   const x=(b.p.x-a.p.x)*w,y=(b.p.y-a.p.y)*h
+   const dx=(c*x+s*y)/w-(b.ref.x-a.ref.x)
+   const dy=(c*y-s*x)/h-(b.ref.y-a.ref.y)
+   const base=offsets[a.id]||[0,0],old=offsets[b.id]||[0,0]
+   const u=dx+base[0]/scale[0],v=dy+base[1]/scale[1]
+   const threshold=Math.max(4,.045*Math.min(a.ref.w*w,a.ref.h*h,b.ref.w*w,b.ref.h*h))
+   if(Math.hypot((u-old[0]/scale[0])*w,(v-old[1]/scale[1])*h)>threshold){
+     motions.set(b.id,Math.hypot(u*w,v*h)<threshold?[0,0]:[u,v])
+   }
+   return motions
+ }
  const ratios=new Map(initial.map(p=>[p.id,p.aspect]))
  let offsets={},key=signature(initial),dirty=false,busy=false,last=-1000,issue=false,scale
  function calibrate(){
@@ -35,7 +62,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
    scale=[axis('x','w'),axis('y','h')]
  }
  calibrate()
- function sample(data,w,h,time,clients,measurement,locked=false){
+ function sample(data,w,h,time,clients,measurement,locked=false,untilStart=0){
    const group=clients.filter(p=>members.has(p.id)).map(p=>({...p,...members.get(p.id)}))
    // Browser controls expanding by a few pixels must not restart the
    // scene on every screen. Reflow for rotation or a real size change.
@@ -45,12 +72,26 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
      else ratios.set(p.id,p.aspect)
    }
    const nextKey=signature(group)
-   if(group.length && key!==nextKey){
+   const resized=group.length>0 && key!==nextKey
+   if(resized){
      key=nextKey
      tiles=arrange(group,rotatedPins(initial,group,anchors),layout,kind,gap).tiles
      calibrate();dirty=true
    }
    const updates=edges?followEdges(data,w,h,tracks,group):detectBeacons(data,w,h,group,measurement)
+   // During the countdown the participant canvas already has its final
+   // size. Resolve the whole layout from ONE such frame, before playback.
+   if((resized || (!refined && untilStart>520 && untilStart<1500)) && gap==='auto' && kind==='fireworks' &&
+     group.length>1 && updates.size===group.length && [...updates.values()].every(p=>p.rim)){
+     const box=arrange(group,updates,layout,kind,gap)
+     if(box.physical){
+       for(const [id,p] of updates)anchors.set(id,{...p})
+       initial=group.map(p=>({...p}))
+       relative=stableMap(anchors)
+       lastPair=undefined;offsets={};tiles=box.tiles
+       calibrate();dirty=true;refined=true
+     }
+   }
    if(locked&&Object.keys(offsets).length){offsets={};dirty=true}
    const visible=new Set(group.map(p=>p.id))
    for(const id of held)if(!visible.has(id))held.delete(id)
@@ -64,7 +105,7 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
      }
      // Require a second matching frame for an abrupt displacement. A
      // unique code can be reacquired even far outside the old search box.
-     if(Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)>(edges?.36:.75)*Math.max(m.w*w,m.h*h) &&
+     if(!m.rim && Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)>(edges?.36:.75)*Math.max(m.w*w,m.h*h) &&
        (!p.proposal||Math.hypot((m.x-p.proposal.x)*w,(m.y-p.proposal.y)*h)>.48*Math.max(m.w*w,m.h*h))){
        p.proposal=m;p.miss++;updates.delete(id);held.add(id);continue
      }
@@ -76,11 +117,16 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
    // Pins always follow the preview, even with Tabletop lock enabled.
    // Use raw positions together, before any per-phone smoothing can make
    // the same camera movement appear to have different timing on each pin.
-   const relativeMoves=locked&&anchors.size>1?null:relative(updates,w,h,data)
+   const paired=anchors.size===2&&updates.size===2&&[...updates.values()].every(p=>p.rim)
+   let relativeMoves=new Map()
+   if(!locked && (untilStart<=0||refined)){
+     relativeMoves=paired?pairedMotion(updates,w,h):relative(updates,w,h,data)
+   }
+   if(locked)lastPair=undefined
    // With two phones a simultaneous camera pan and a display sliding
    // break the usual two-reference fit. Recover the relative separation
    // using the display closest to its predicted position as the anchor.
-   if(!locked&&edges&&anchors.size===2&&updates.size===2&&!relativeMoves.size){
+   if(untilStart<=0&&!locked&&!paired&&edges&&anchors.size===2&&updates.size===2&&!relativeMoves.size){
      const pair=[...updates].map(([id,p])=>{
        const a=anchors.get(id),prev=offsets[id]||[0,0]
        const dx=p.x-a.x,dy=p.y-a.y
@@ -117,6 +163,16 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
          dy=Math.max(-b.y-.44*b.h,Math.min(1-b.y-.56*b.h,dy))
        }
        views[b.id]=[b.x,b.y,b.w,b.h,b.ratio,dx,dy]
+     }
+     if(kind==='fireworks'){
+       // Every phone needs the same launch and target geometry, including
+       // phones whose own viewport stayed still during a slide.
+       const {panels}=fireworksLayout(tiles)
+       if(panels)for(const [i,b] of tiles.entries()){
+         panels[i*4]+=views[b.id][5]
+         panels[i*4+1]+=views[b.id][6]
+       }
+       for(const b of tiles)views[b.id].push({panels:panels||[],tilt:b.tilt||0})
      }
      busy=true;dirty=false;last=time
      send(views).then(r=>{issue=!r?.ok;if(issue)dirty=true}).catch(()=>{issue=true;dirty=true}).finally(()=>{busy=false})

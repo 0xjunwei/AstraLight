@@ -57,7 +57,11 @@ Use **Quick scan** and **Screen gaps → Use camera**. Tap a participant display
 
 For two staggered landscape screens, put one above the other. With the camera on and **Screen gaps → Use camera**, Fireworks briefly checks the corners before launch for groups of 2–16 phones. The rocket launches from the lower screen and bursts on the upper one, even if their centres are offset. Keep both screens fully visible. Use **Full screen** where available before scanning to reduce the space occupied by browser toolbars.
 
-Enable **Tabletop lock** for stationary screens. Turn it off to slide a display through the scene. Replay after rearranging or rotating the phones to set new launch and burst positions.
+**Track illuminated edges** is enabled by default for camera-assisted Fireworks with up to four displays. Each screen draws a narrow coloured outline. The conductor measures it again during the countdown and follows its angle and position through the show. Grey dotted boxes are saved positions, green boxes show a current match, and an amber dashed box marks an uncertain or missing display. Switch off illuminated edges for a borderless show. Corner dots take precedence if enabled.
+
+For a fixed installation, enable **Tabletop lock**. Leave it off to slide one display through the scene. The next rockets use the updated screen positions. Keep both screens in view. A large occlusion or simultaneous movement of the camera and both phones can still make the movement ambiguous. Replay after rotating a device or rearranging the rows.
+
+On iPhone, open the participant link in Safari, choose **Share → Add to Home Screen**, turn on **Open as Web App** if offered, then launch from the icon and enter the room code. This gives a standalone display on supported devices. Regular tabs may retain browser bars. The app measures the visible viewport and hides its volume controls during the show.
 
 Optional **Capture test frames** keeps a contact sheet in the conductor tab, even when the camera stops. Choose **View test frames → Save PNG** before refreshing the tab or making another capture. **Delete frames** clears the in-tab copy. Only include people who agree to be photographed.
 

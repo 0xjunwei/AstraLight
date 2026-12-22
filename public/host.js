@@ -1,11 +1,11 @@
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
 import {createKeyboard} from './keyboard.js?v=12'
 import {initLens} from './lens-host.js?v=11'
-import {detectBeacons,markerSize} from './beacons.js?v=13'
-import {roomMotion} from './room-motion.js?v=19'
+import {detectBeacons,markerSize} from './beacons.js?v=20'
+import {roomMotion} from './room-motion.js?v=20'
 import {snowMotion} from './snow-motion.js?v=13'
-import {arrange,fireworksLayout,rotatedPins,lightColour,scoreShow} from './conduct.js?v=19'
-import {animateScene} from './scene.js?v=19'
+import {arrange,fireworksLayout,rotatedPins,lightColour,scoreShow} from './conduct.js?v=20'
+import {animateScene} from './scene.js?v=20'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
@@ -134,7 +134,7 @@ async function checkCorners(t){
    candidates=[]
    for(const [id,p] of found){
      const q=seen.get(id)
-     if(q && Math.abs(q.x-p.x)<p.w*.4 && Math.abs(q.y-p.y)<p.h*.4){
+     if(q && Math.abs(q.x-p.x)<p.w*.18 && Math.abs(q.y-p.y)<p.h*.18){
        pins.set(id,p);pendingBoxes.delete(id);misses.delete(id);retryAt.delete(id)
        confirmed.add(id)
      }else candidates.push({...p,label:num(id)+'?'})
@@ -142,7 +142,12 @@ async function checkCorners(t){
    }
    scanStatus=confirmed.size+' / '+group.length+' corner patterns confirmed'
    render()
-   if(confirmed.size===group.length)break
+   if(confirmed.size===group.length && found.size===group.length){
+     // Freeze a single camera frame for the layout, even when ID checks
+     // finished at different times.
+     for(const [id,p] of found)pins.set(id,p)
+     break
+   }
  }
  candidates=[]
  const results=group.map(p=>({id:p.id,point:confirmed.has(p.id)?pins.get(p.id):null,
@@ -154,7 +159,7 @@ async function checkCorners(t){
 function beginMotion(box,reply,initial,kind,individual,edges){
  if(individual){
    const motion=roomMotion(initial,box.tiles,pins,showLayout(),kind,views=>api('window',{views:kind==='santa'?routeViews(views):views,rev:reply.rev}),gapMode(),edges)
-   moving={motion,start:reply.start,frame:-1,last:performance.now(),seen:0,individual:true,edges}
+   moving={motion,start:reply.start,frame:-1,last:performance.now(),seen:0,individual:true,edges,litEdges:initial.some(p=>Number.isInteger(p.rim))}
    scanStatus=edges?'Following screen edges':'Tracking corner lights'
    render()
    return
@@ -166,7 +171,7 @@ function beginMotion(box,reply,initial,kind,individual,edges){
 }
 function watchMotion(){
  const session=moving
- if(!session || !stream || now()<session.start+(session.individual&&!session.edges?-1600:120) || (!exploring&&now()>=session.start+15950))return
+ if(!session || !stream || now()<session.start+(session.litEdges?-1800:session.individual&&!session.edges?-1600:120) || (!exploring&&now()>=session.start+15950))return
  const {motion}=session
  const time=performance.now()
  if(!frameReady() || frameTime()===session.frame){
@@ -190,7 +195,7 @@ function watchMotion(){
    return
  }
  session.frame=frameTime();session.last=time
- const {updates,issue,count}=motion.sample(pixels,capture.width,capture.height,time,clients,remote?.measurement,$('tableLock').checked)
+ const {updates,issue,count}=motion.sample(pixels,capture.width,capture.height,time,clients,remote?.measurement,$('tableLock').checked,session.start-now())
  session.seen=updates.size
  if(!historyFrames.length || time-historyFrames.at(-1).time>205)historyFrames.push({time,updates})
  while(historyFrames.length && time-historyFrames[0].time>4000)historyFrames.shift()
@@ -214,19 +219,25 @@ $('boxes').onchange=render
 function outline(pen,pt,w,h,label,confirmed,glow){
  const bw=Math.max(6,pt.w*w),bh=Math.max(8,pt.h*h)
  const x=pt.x*w-bw/2,y=pt.y*h-bh/2
- const ink=confirmed?'#62ffc0':'#ffcf60'
+ const saved=confirmed&&!moving&&!scanning&&!$('track').checked&&!glow
+ const ink=saved?'#a9c5df':confirmed?'#62ffc0':'#ffcf60'
  pen.save()
+ const roll=pt.roll||0
+ if(roll){pen.translate(pt.x*w,pt.y*h);pen.rotate(roll);pen.translate(-pt.x*w,-pt.y*h)}
  if(glow){
    pen.globalAlpha=.35;pen.fillStyle=glow;pen.fillRect(x,y,bw,bh);pen.globalAlpha=1
  }
  pen.lineJoin='round'
  pen.strokeStyle='#071225d0';pen.lineWidth=4;pen.strokeRect(x,y,bw,bh)
  if(!confirmed)pen.setLineDash([6,3])
+ else if(saved)pen.setLineDash([2,3])
  pen.strokeStyle=ink;pen.lineWidth=2;pen.strokeRect(x,y,bw,bh)
+ pen.restore();pen.save()
  if(label){
    pen.font='bold 13px system-ui';pen.textAlign='center';pen.textBaseline='middle'
    const tw=pen.measureText(label).width+10
-   const tx=Math.max(0,Math.min(w-tw,pt.x*w-tw/2)),ty=y>=21?y-20:Math.min(h-19,y+bh+2)
+   const top=y-Math.abs(Math.sin(roll))*bw/2
+   const tx=Math.max(0,Math.min(w-tw,pt.x*w-tw/2)),ty=top>=21?top-20:Math.min(h-19,2*pt.y*h-top+2)
    pen.fillStyle=ink;pen.fillRect(tx,ty,tw,18)
    pen.fillStyle='#061124';pen.fillText(label,tx+tw/2,ty+9)
  }
@@ -237,7 +248,7 @@ function finish(){
  flight=null;moving=null;$('trackingInfo').textContent=''
  stopTheatre()
  busy=false;flash=0;scanning=false;candidates=[];scanStatus='';trackingAt=performance.now()+1300
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots']) $(id).disabled=false
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots','rim']) $(id).disabled=false
  $('progress').textContent=''
  render()
 }
@@ -258,7 +269,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelect
 async function run(action,local=false) {
  if(!clients.length && !local){say('Scan the code and join from a phone first.');return}
  cancel();const t=task;busy=true;render()
- for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots']) $(id).disabled=true
+ for (const id of ['locate','camera','phoneCamera','cameraList','draw','astra','wave','reverse','play','clearMap','all','locateOne','track','review','glare','retry','showKind','layout','bellsOn','gaps','gapSize','rate','density','playShow','explore','previewShow','checkPhones','cornerDots','rim']) $(id).disabled=true
  try {await action(t)}
  catch(e){if(t===task){fail(e)}}
  finally {if(t===task){if(scanning)await paint(dark).catch(fail);if(t===task)finish()}}
@@ -438,6 +449,9 @@ const lens=initLens(access,qr,next=>{
    say('Phone camera connected. Keep it still and choose Quick scan.')
  }
  remote=next;stream=next
+ // Update the overlay in the same task as a new camera bitmap, before
+ // the browser or the test viewer can paint the previous frame's pins.
+ if(moving)watchMotion()
  render()
 },message=>{if(scanning||exploring)blackout();stopCam();say(message)})
 $('phoneCamera').onclick=()=>{stopCam();lens.start()}
@@ -890,6 +904,7 @@ function showInfo(){
  const kind=$('showKind').value
  controlsFor(kind)
  $('liveOption').hidden=kind==='lights'
+ $('rimOption').hidden=kind!=='fireworks'||!stream||!count||count>4||$('cornerDots').checked
  $('explore').hidden=kind==='lights'
  $('explore').disabled=!stream||!count||count>16
  if(!count){
@@ -904,7 +919,7 @@ function showInfo(){
  $('orderInfo').textContent=(a.all?'Camera order':'Join order')+' · '+a.rows+(a.rows===1?' row':' rows')+' · '+seq
  if(kind==='santa' && a.rows>1)$('orderInfo').textContent+=' · Shared sky across rows'
  else if(kind==='santa' && count>1)$('orderInfo').textContent+=' · Left to right · '+clients.filter(c=>c.aspect>1000).length+' landscape'
- if(kind!=='lights')$('orderInfo').textContent+=!stream?' · Fixed layout without dots':count<=16?($('cornerDots').checked?' · Corner dots on':' · Screen edges · No dots during playback'):kind==='snow'?' · Blue screen tracking':' · Fixed layout above 16 phones'
+ if(kind!=='lights')$('orderInfo').textContent+=!stream?' · Fixed layout without dots':count<=16?($('cornerDots').checked?' · Corner dots on':!$('rimOption').hidden&&$('rim').checked?' · Illuminated edges':' · Screen edges · No dots during playback'):kind==='snow'?' · Blue screen tracking':' · Fixed layout above 16 phones'
  if(stream && !a.all && kind!=='lights')$('orderInfo').textContent+=' · Play scans the screens first'
 }
 function showLayout(){
@@ -917,7 +932,7 @@ function showLayout(){
  }
  return chosen
 }
-$('cornerDots').onchange=$('layout').onchange=showInfo
+$('rim').onchange=$('cornerDots').onchange=$('layout').onchange=showInfo
 $('showKind').onchange=()=>{
  const {rate,density}=tuning($('showKind').value)
  $('rate').value=rate*100;$('density').value=density*100
@@ -976,6 +991,7 @@ function startPerformance(local,explore=false){
    if(!local && !clients.length){say('No phones awake. Reopen the phone page and play again.');return}
    if(explore&&!canFollow()){say('Check the camera and joined phones before exploring.');return}
    const initial=tagList()
+   if(!tagged && individual && kind==='fireworks' && initial.length<=4 && $('rim').checked)for(const p of initial)p.rim=p.tag
    if(tagged)for(const p of initial){
      const w=remote?.measurement.w||960,h=remote?.measurement.h||Math.round(w*frameHeight()/frameWidth())
      p.dot=markerSize(pins.get(p.id),w,h)
@@ -994,10 +1010,11 @@ function startPerformance(local,explore=false){
      const cues=scoreShow(box.tiles,kind,music,$('track').checked,tuning(kind),plan)
      const tracked=individual && canFollow() && box.all
      const live=tracked || (kind==='snow' && stream && box.all)
-     if(tracked)for(const {id,tag,dot} of initial){
+     if(tracked)for(const {id,tag,dot,rim} of initial){
        const scene=cues[id][0].scene
        scene.live=true
        if(tagged)Object.assign(scene,{tag,dot})
+       else if(Number.isInteger(rim))scene.rim=rim
      }
      if(explore){
        if(!tracked){say('Map all visible phones first.');return}

@@ -1,3 +1,4 @@
+import {rimPixels,findRim} from './rim.js?v=20'
 // After a scan the screen dimensions and IDs are known. Search locally for
 // opposite, parallel colour boundaries. A moving flake or reflection rarely
 // crosses the same boundary on most of the sample lines.
@@ -52,9 +53,17 @@ function axis(data,w,h,cx,cy,span,cross,vertical,wide=false){
 export function followEdges(data,w,h,tracks,group){
  const found=new Map()
  if(data?.length!==w*h*4)return found
- for(const {id,aspect} of group){
+ const bins=group.some(p=>Number.isInteger(p.rim))?rimPixels(data,w,h):null
+ for(const {id,aspect,rim} of group){
    const p=tracks.get(id)
    if(!p?.w||!p.h)continue
+   if(Number.isInteger(rim)){
+     const fit=findRim(bins[rim],w,h,p,aspect)
+     if(fit){found.set(id,fit);continue}
+     // Keep the last reliable crop under glare. Never follow a case or
+     // toolbar after seeing the optical ID of this particular display.
+     if(p.rim || !p.miss)continue
+   }
    let bw=p.w*w,bh=p.h*h
    if(aspect && (aspect>1000)!==(bw>bh) && Math.abs(Math.log(bw/bh))>.25)[bw,bh]=[bh,bw]
    // A handheld camera can move more than the narrow search radius in

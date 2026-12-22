@@ -1,4 +1,4 @@
-type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
+type Step = {at:number, color:string, mark:boolean, bells?:{part:number,parts:number},place?:{n:number,total:number},scene?:{kind:'locate'|'santa'|'snow'|'aurora'|'lanterns'|'fireworks',x:number,y:number,w:number,h:number,ratio:number,live?:boolean,rim?:number,tag?:number,dot?:number,explore?:boolean,rate?:number,density?:number,tilt?:number,panels?:number[],lanes?:number[],pass?:number[]}}
 type Note = {key:string,rev:number,at:number,midi:number}
 type GuestState = {id:number,piano:number,notes:string,rev:number,touched:number,seen:number,sound:number,aspect:number,starts:number,steps:string|null,drift:string|null}
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -55,6 +55,10 @@ function cleanCues(input:unknown): Record<string,Step[]> | null {
            s.x<0 || s.y<0 || s.w<.0001 || s.h<.0001 || s.x+s.w>1.00001 ||
            s.y+s.h>1.00001 || s.ratio<.04 || s.ratio>32)return null
         safe.scene={kind:s.kind,x:s.x,y:s.y,w:s.w,h:s.h,ratio:s.ratio}
+        if(s.rim!==undefined){
+          if(s.kind!=='fireworks'||s.live!==true||s.tag!==undefined||!Number.isInteger(s.rim)||s.rim<0||s.rim>3)return null
+          safe.scene.rim=s.rim
+        }
         if(s.tilt!==undefined){
           if(s.kind!=='fireworks'||!Number.isFinite(s.tilt)||Math.abs(s.tilt)>.35)return null
           safe.scene.tilt=s.tilt
@@ -212,8 +216,9 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     const notes=act==='poll' && row.notes!=='[]' ? (JSON.parse(row.notes) as Note[])
       .filter(n=>n.rev===row.rev && n.at>now-1450 && n.at<=now+400) : undefined
     const drift=row.drift?JSON.parse(row.drift):undefined
-    const flight=drift && typeof drift.at(-1)==='object'?drift.pop():undefined
-    return respond({id:row.id,rev:row.rev,cue,notes,drift,flight})
+    const extra=drift && typeof drift.at(-1)==='object'?drift.pop():undefined
+    const geometry=extra?.panels?extra:undefined
+    return respond({id:row.id,rev:row.rev,cue,notes,drift,geometry,flight:geometry?undefined:extra})
   }
   if(typeof host!=='string' || !/^[0-9a-f]{48}$/.test(host))return denied()
   const owner=await db.prepare('SELECT rev,expires FROM rooms WHERE code=? AND owner=? AND expires>?').bind(room,host,now).first<{rev:number,expires:number}>()
@@ -273,8 +278,16 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
          !v.slice(0,size).every(n=>Number.isFinite(n)&&Math.abs(n)<=32))return fail('Invalid window.')
       if(v.length!==size){
         const plan=v[size]
-        if(act==='move'||v.length!==size+1||!validFlight(plan))return fail('Invalid flight.')
-        v[size]={lanes:plan.lanes,pass:plan.pass}
+        if(act==='window' && v.length===8 && Array.isArray(plan?.panels)){
+          const {panels,tilt}=plan
+          if(!Number.isFinite(tilt)||Math.abs(tilt)>.35||panels.length>64||panels.length%4||
+             (panels.length>0&&panels.length<8)||!panels.every((n:unknown,i:number)=>typeof n==='number'&&Number.isFinite(n)&&
+               (i%4<2?n>=-1&&n<=2:n>=.0001&&n<=1.00001)))return fail('Invalid screen geometry.')
+          v[size]={panels,tilt}
+        }else{
+          if(act==='move'||v.length!==size+1||!validFlight(plan))return fail('Invalid flight.')
+          v[size]={lanes:plan.lanes,pass:plan.pass}
+        }
       }
       if(act==='reframe'||act==='window'){
         const [x,y,w,h,aspect]=v

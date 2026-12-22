@@ -70,5 +70,50 @@ test('a handheld camera pan and a large slide of the lower display can be reacqu
  assert.ok(Math.abs(pins.get(3).x*width-545)<2)
  assert.equal(tracker.held.size,0)
  assert.ok(updates[3][5]>.39)
- assert.deepEqual(updates[5].slice(5),[0,0])
+ assert.deepEqual(updates[5].slice(5,7),[0,0])
+})
+
+test('edge IDs ignore case and browser bars and isolate a slide from camera roll, zoom and pan',async()=>{
+ const {rimColors}=await import('../public/rim.js')
+ const width=960,height=540
+ const phones=[{id:5,aspect:2200,rim:1},{id:3,aspect:2600,rim:0}]
+ const boxes=[[425,132,286,130],[450,365,338,130]]
+ const pins=new Map(boxes.map(([x,y,w,h],i)=>[phones[i].id,{x:x/width,y:y/height,w:w/width,h:h/height,roll:0}]))
+ const {tiles}=arrange(phones,pins,'auto','fireworks','auto')
+ let updates,t=0
+ const tracker=roomMotion(phones,tiles,pins,'auto','fireworks',async v=>{updates=v;return {ok:true}},'auto',true)
+ async function sample(pan,angle,zoom,slide,hide=false){
+   const pixels=new Uint8ClampedArray(width*height*4).fill(205)
+   const c=Math.cos(angle),s=Math.sin(angle)
+   for(const [i,[x,y,w,h]] of boxes.entries()){
+     const [r,g,b]=rimColors[phones[i].rim].slice(1).match(/../g).map(n=>parseInt(n,16))
+     const u=x-480+(i?slide:0),v=y-270
+     const X=480+pan+zoom*(c*u-s*v),Y=270+zoom*(c*v+s*u)
+     for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+       const dx=Math.abs((c*(col-X)+s*(row-Y))/zoom)
+       const dy=Math.abs((c*(row-Y)-s*(col-X))/zoom)
+       if(dx>w/2+15||dy>h/2+29)continue
+       const k=4*(row*width+col)
+       const outside=dy>h/2||dx>w/2
+       const edge=dx>w/2-2.1||dy>h/2-2.1
+       const glare=col>X+48?65:0
+       pixels.set(outside?[35,35,42,255]:edge&&!(hide&&i)?[r+glare,g+glare,b+glare,255]:[25+glare,31+glare,88+glare,255],k)
+     }
+   }
+   const result=tracker.sample(pixels,width,height,t+=220,phones)
+   await new Promise(r=>setImmediate(r))
+   return result.updates
+ }
+ assert.equal((await sample(0,0,1,0)).size,2)
+ assert.equal((await sample(52,.1,1.08,0)).size,2)
+ assert.equal(updates,undefined)
+ assert.equal((await sample(60,.08,1.05,157)).size,2)
+ assert.ok(Math.abs(updates[3][5]*338-157)<6)
+ assert.deepEqual(updates[5].slice(5,7),[0,0])
+ assert.deepEqual(updates[5][7].panels,updates[3][7].panels)
+ assert.ok(updates[5][7].panels[4]>.4)
+ assert.equal((await sample(60,.08,1.05,157,true)).size,1)
+ assert.equal((await sample(-5,0,1,-60)).size,2)
+ assert.ok(Math.abs(updates[3][5]*338+60)<5)
+ assert.deepEqual(updates[5].slice(5,7),[0,0])
 })

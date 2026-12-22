@@ -116,7 +116,7 @@ export function detectBeacons(data,w,h,screens,measurement){
        const ww=(aw+2*edge)*size,hh=(ah+2*edge)*size
        cost+=points.length===3?.65:0
        cost+=points.reduce((n,z)=>n+12-z.dark,0)*.005
-       options.push({id,points,corners,cost,x,y,ww,hh})
+       options.push({id,points,corners,cost,x,y,ww,hh,angle:Math.atan2(Math.sin(angle),Math.cos(angle))})
      }
    }
    options.sort((a,b)=>a.cost-b.cost)
@@ -132,7 +132,7 @@ export function detectBeacons(data,w,h,screens,measurement){
    if([...found.values()].some(p=>Math.abs(p.x*w-m.x)<.43*Math.min(p.w*w,m.ww) &&
      Math.abs(p.y*h-m.y)<.43*Math.min(p.h*h,m.hh)))continue
    for(const p of m.points)used.add(p)
-   found.set(m.id,{x:m.x/w,y:m.y/h,w:m.ww/w,h:m.hh/h,confirmed:m.points.length,
+   found.set(m.id,{x:m.x/w,y:m.y/h,w:m.ww/w,h:m.hh/h,confirmed:m.points.length,roll:m.angle,
      corners:m.corners.map(p=>p&&[p.x/w,p.y/h])})
  }
  return found
