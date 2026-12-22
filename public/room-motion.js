@@ -1,7 +1,7 @@
-import {followEdges} from './edges.js?v=15'
+import {followEdges} from './edges.js?v=19'
 import {stableMap} from './stability.js?v=15'
 import {detectBeacons} from './beacons.js?v=13'
-import {arrange,rotatedPins} from './conduct.js?v=18'
+import {arrange,rotatedPins} from './conduct.js?v=19'
 
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
 const round=x=>Math.round(x*10000)/10000
@@ -64,9 +64,9 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
      }
      // Require a second matching frame for an abrupt displacement. A
      // unique code can be reacquired even far outside the old search box.
-     if(Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)>.75*Math.max(m.w*w,m.h*h) &&
+     if(Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)>(edges?.36:.75)*Math.max(m.w*w,m.h*h) &&
        (!p.proposal||Math.hypot((m.x-p.proposal.x)*w,(m.y-p.proposal.y)*h)>.48*Math.max(m.w*w,m.h*h))){
-       p.proposal=m;updates.delete(id);held.add(id);continue
+       p.proposal=m;p.miss++;updates.delete(id);held.add(id);continue
      }
      const dist=Math.hypot((m.x-p.x)*w,(m.y-p.y)*h)
      const gain=dist<1.4?.27:dist<5?.66:1
@@ -77,6 +77,21 @@ export function roomMotion(initial,tiles,pins,layout,kind,send,gap,edges=false){
    // Use raw positions together, before any per-phone smoothing can make
    // the same camera movement appear to have different timing on each pin.
    const relativeMoves=locked&&anchors.size>1?null:relative(updates,w,h,data)
+   // With two phones a simultaneous camera pan and a display sliding
+   // break the usual two-reference fit. Recover the relative separation
+   // using the display closest to its predicted position as the anchor.
+   if(!locked&&edges&&anchors.size===2&&updates.size===2&&!relativeMoves.size){
+     const pair=[...updates].map(([id,p])=>{
+       const a=anchors.get(id),prev=offsets[id]||[0,0]
+       const dx=p.x-a.x,dy=p.y-a.y
+       return {id,dx,dy,error:Math.hypot((dx-prev[0]/scale[0])*w,(dy-prev[1]/scale[1])*h)}
+     }).sort((a,b)=>a.error-b.error)
+     const [fixed,sliding]=pair
+     if(sliding.error>fixed.error+4){
+       const prev=offsets[fixed.id]||[0,0]
+       relativeMoves.set(sliding.id,[sliding.dx-fixed.dx+prev[0]/scale[0],sliding.dy-fixed.dy+prev[1]/scale[1]])
+     }
+   }
    if(!locked)for(const b of tiles){
      const id=b.id,delta=relativeMoves.get(id)
      if(!delta)continue

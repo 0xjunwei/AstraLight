@@ -56,7 +56,25 @@ function curtains(c,t,l,r,layer){
  c.globalAlpha=1;c.globalCompositeOperation='source-over'
 }
 const hues=['#ffb441','#21eaff','#ff526a','#b685ff','#63ffbc']
-function burst(c,x,y,age,r,i){
+export function rocket(i,W,panels){
+ const u=(i*.618034+.33)%1
+ const aim={x:W*(.12+.76*u),y:185+rand(12+i)*410,dx:0,start:916}
+ if(!panels)return aim
+ const sky=[],ground=[]
+ for(let j=0;j<panels.length;j+=4){
+   const [x,y,w,h]=panels.slice(j,j+4)
+   ;(y+h/2<.5?sky:ground).push({x,y,w,h})
+ }
+ if(!sky.length||!ground.length)return aim
+ const target=sky[i%sky.length]
+ const x=target.x+target.w*(.18+.64*u)
+ const distance=p=>Math.abs(p.x+p.w/2-x)+.6*(1-p.y-p.h)
+ const base=ground.reduce((a,b)=>distance(a)<distance(b)?a:b)
+ const fromX=Math.min(base.x+base.w*.84,Math.max(base.x+base.w*.16,x))
+ return {x:W*x,y:1000*(target.y+target.h*(.31+.42*rand(i+12))),
+   dx:W*(fromX-x),start:1000*(base.y+base.h*.84)}
+}
+function burst(c,x,y,age,r,i,dx,start){
  const hue=hues[i%hues.length]
  c.save();c.translate(x,y);c.globalCompositeOperation='lighter'
  if(age<0){
@@ -64,7 +82,8 @@ function burst(c,x,y,age,r,i){
    for(let j=0;j<22;j++){
      const p=k+j*.009
      c.globalAlpha=(1-j/22)*Math.min(1,(1-k)*4)
-     dot(c,24*sin(p*3),920*p*p,5-j*.17,j?'#ffae49':'#fffee6')
+     if(p>1)continue
+     dot(c,dx*p*p+24*sin(p*3),(start-y)*p*p,5-j*.17,j?'#ffae49':'#fffee6')
    }
  }else{
    const fade=Math.max(0,1-age/2.4)
@@ -126,20 +145,22 @@ export function night(c,view,t,W){
      lantern(c,x,y,k,t,i)
    }
  }else{
+   // Keep the launch visible in front of the towers on a short lower screen.
+   if(view.panels)bay(c,l,r,W,t,(view.y+view.h)*1000)
    for(let i=0;i<23*density;i++){
      const age=t-(.68+Math.min(i/density,15)*.76+Math.max(0,i/density-15)*.43)
      if(age<-.95||age>2.4)continue
-     const x=W*(.12+.76*((i*.618034+.33)%1))
-     if(x<l-540||x>r+540)continue
-     burst(c,x,185+rand(12+i)*410,age,Math.min(335,Math.max(175,W*.29))*(.68+rand(22+i)*.43),i)
+     const {x,y,dx,start}=rocket(i,W,view.panels)
+     if(Math.max(x,x+dx)<l-540||Math.min(x,x+dx)>r+540)continue
+     burst(c,x,y,age,Math.min(335,Math.max(175,W*.29))*(.68+rand(22+i)*.43),i,dx,start)
    }
-   bay(c,l,r,W,t)
+   if(!view.panels)bay(c,l,r,W,t,(view.y+view.h)*1000)
  }
 }
 
 // Marina Bay at dusk, drawn in shared coordinates. The water catches the
 // same light as the buildings above it.
-function bay(c,l,r,W,t){
+function bay(c,l,r,W,t,bottom){
  c.save()
  const tower='#101733'
  for(let i=Math.floor(l/55)-1;i<r/55+1;i++){
@@ -171,7 +192,7 @@ function bay(c,l,r,W,t){
    dot(c,96,0,4.6,'#fff4ce')
  }
  c.restore()
- c.fillStyle='#0a142e';c.fillRect(l-2,914,r-l+4,95)
+ c.fillStyle='#0a142e';c.fillRect(l-2,914,r-l+4,Math.max(95,bottom-914+2))
  for(let i=Math.floor(l/55)-1;i<r/55+1;i++){
    c.fillStyle=i%3?'#ffb688':'#75efff'
    for(let j=0;j<7;j++){

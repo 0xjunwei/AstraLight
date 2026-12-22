@@ -2,10 +2,10 @@ import {flightPlan,routeViews,onstage} from './flight.js?v=14'
 import {createKeyboard} from './keyboard.js?v=12'
 import {initLens} from './lens-host.js?v=11'
 import {detectBeacons,markerSize} from './beacons.js?v=13'
-import {roomMotion} from './room-motion.js?v=18'
+import {roomMotion} from './room-motion.js?v=19'
 import {snowMotion} from './snow-motion.js?v=13'
-import {arrange,rotatedPins,lightColour,scoreShow} from './conduct.js?v=18'
-import {animateScene} from './scene.js?v=18'
+import {arrange,fireworksLayout,rotatedPins,lightColour,scoreShow} from './conduct.js?v=19'
+import {animateScene} from './scene.js?v=19'
 import {colourChange} from './reflections.js?v=10'
 import {findScreen} from './optics.js'
 import {follow} from './tracker.js?v=6'
@@ -873,7 +873,9 @@ $('density').oninput=$('rate').oninput=()=>{
 function explainGaps(box){
  if(gapMode()!=='auto'||box.tiles.length<2)return
  if(box.physical){
-   $('gapInfo').textContent='Using scanned screen edges, including bezel gaps and height differences.'
+   $('gapInfo').textContent=$('showKind').value==='fireworks'?
+     'Fireworks rechecks screen positions before launch. Keep all screens in view.':
+     'Using scanned screen edges, including bezel gaps and height differences.'
    return
  }
  $('gapInfo').textContent=box.measured?box.spaces+(box.spaces===1?' gap':' gaps')+' in the preview · Use Custom to fine-tune the spacing.':'Scan the screens to measure gaps, or choose Custom.'
@@ -946,9 +948,13 @@ function startPerformance(local,explore=false){
    const individual=!local && kind!=='lights' && canFollow()
    const tagged=individual && $('cornerDots').checked
    if(!local && stream && kind!=='lights'){
-     if(individual && (tagged || ids().some(id=>!pins.has(id)))){
-       await checkCorners(t)
+     const align=individual && kind==='fireworks' && gapMode()==='auto' && clients.length>1
+     if(individual && (align || tagged || ids().some(id=>!pins.has(id)))){
+       // Never combine measurements from two camera positions. If a fresh
+       // pattern is missing, fall back to the individual light check.
+       const confirmed=await checkCorners(t)
        if(t!==task)return
+       if(align)for(const id of ids())if(!confirmed.has(id)&&pins.get(id)?.w)pins.delete(id)
      }
      const missing=ids().filter(id=>!pins.has(id))
      if(missing.length){
@@ -1019,7 +1025,7 @@ function startPerformance(local,explore=false){
    }
    const elapsed=()=>now()-start
    const display=$('cinema')
-   if(local && kind!=='lights')stopProjection=animateScene(display,{kind,x:0,y:0,w:1,h:1,ratio:box.ratio,...tuning(kind),...plan,tiles:box.tiles},elapsed,true)
+   if(local && kind!=='lights')stopProjection=animateScene(display,{kind,x:0,y:0,w:1,h:1,ratio:box.ratio,...tuning(kind),...(kind==='fireworks'?fireworksLayout(box.tiles):{}),...plan,tiles:box.tiles},elapsed,true)
    const parts=Math.min(8,box.tiles.length)
    const ctx=display.getContext('2d')
    let previous=-1,testAt=1750

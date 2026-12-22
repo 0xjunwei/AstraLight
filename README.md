@@ -55,6 +55,10 @@ Open [the local demo](http://127.0.0.1:3000) and create a room. Open the partici
 
 Use **Quick scan** and **Screen gaps → Use camera**. Tap a participant display for the temporary volume and exit controls. The tray closes after 2.6 seconds or as soon as a scene starts.
 
+For two staggered landscape screens, put one above the other. With the camera on and **Screen gaps → Use camera**, Fireworks briefly checks the corners before launch for groups of 2–16 phones. The rocket launches from the lower screen and bursts on the upper one, even if their centres are offset. Keep both screens fully visible. Use **Full screen** where available before scanning to reduce the space occupied by browser toolbars.
+
+Enable **Tabletop lock** for stationary screens. Turn it off to slide a display through the scene. Replay after rearranging or rotating the phones to set new launch and burst positions.
+
 Optional **Capture test frames** keeps a contact sheet in the conductor tab, even when the camera stops. Choose **View test frames → Save PNG** before refreshing the tab or making another capture. **Delete frames** clears the in-tab copy. Only include people who agree to be photographed.
 
 ## How the picture moves

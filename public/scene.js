@@ -1,7 +1,7 @@
 import {pose,onstage} from './flight.js?v=14'
 import {displayMotion} from './display-motion.js?v=13'
 import {drawBeacons} from './beacons.js?v=13'
-import {night} from './night.js?v=14'
+import {night} from './night.js?v=19'
 import {drawWinter} from './winter.js?v=6'
 const sleigh=typeof Image==='function'?new Image():null
 if(sleigh)sleigh.src='/sleigh.svg?v=8'
@@ -219,7 +219,15 @@ export function animateScene(canvas,view,elapsed,preview=false) {
        // rounding must not create false black seams in the preview.
        ctx.globalCompositeOperation='destination-in'
        ctx.beginPath()
-       for(const b of original.tiles)ctx.rect(b.x*w,b.y*h,b.w*w,b.h*h)
+       function panel(b,stroke){
+         ctx.save()
+         ctx.translate((b.x+b.w/2)*w,(b.y+b.h/2)*h)
+         ctx.rotate(b.tilt||0)
+         if(stroke)ctx.strokeRect(-b.w*w/2,-b.h*h/2,b.w*w,b.h*h)
+         else ctx.rect(-b.w*w/2,-b.h*h/2,b.w*w,b.h*h)
+         ctx.restore()
+       }
+       for(const b of original.tiles)panel(b,false)
        ctx.fillStyle='#fff';ctx.fill()
        ctx.globalCompositeOperation='destination-over'
        ctx.fillStyle='#050a18';ctx.fillRect(0,0,w,h)
@@ -227,7 +235,7 @@ export function animateScene(canvas,view,elapsed,preview=false) {
        for(const b of original.tiles){
          const hot=onstage(original.passes?.[b.id],ms)
          ctx.lineWidth=hot?6:2;ctx.strokeStyle=hot?'#ffda74':'#92bcdf88'
-         ctx.strokeRect(b.x*w,b.y*h,b.w*w,b.h*h)
+         panel(b,true)
        }
        ctx.restore()
      }
@@ -245,6 +253,16 @@ export function animateScene(canvas,view,elapsed,preview=false) {
    }
    if(special){
      ctx.setTransform(w/(W*view.w),0,0,h/(1000*view.h),-windowView.x*w/view.w,-windowView.y*h/view.h)
+     // A phone rotated on the table needs the inverse rotation of the
+     // panorama about its lit centre. Draw overscan for all four corners.
+     if(view.tilt){
+       const cx=(windowView.x+view.w/2)*W,cy=(windowView.y+view.h/2)*1000
+       ctx.translate(cx,cy);ctx.rotate(-view.tilt);ctx.translate(-cx,-cy)
+       const pad=Math.sin(Math.abs(view.tilt))*.5
+       const dx=pad*view.h/view.ratio,dy=pad*view.w*view.ratio
+       windowView.x-=dx;windowView.w+=2*dx
+       windowView.y-=dy;windowView.h+=2*dy
+     }
      night(ctx,windowView,view.kind==='fireworks'?seconds%16:seconds,W)
      mark();return
    }

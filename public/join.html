@@ -132,7 +132,7 @@
     import {chime,noteInbox,pitchColor,pitchName} from './piano.js?v=16';
     import {scheduleBells} from './bells.js?v=14';
     import {flightAudio,prepareCarol,envelope,levelAt} from './handoff.js?v=17';
-    import {animateScene} from './scene.js?v=18';
+    import {animateScene} from './scene.js?v=19';
     const $ = id => document.getElementById(id);
     const theme = document.querySelector('meta[name="theme-color"]');
     const room = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
@@ -418,7 +418,7 @@
         next = s.cue.steps[s.index++];
       }
       if (next) {
-        paint(next.color, next.mark);
+        paint(next.scene?dark:next.color, next.mark);
         $('place').hidden=!next.place;
         if(next.place){
           $('ordinal').textContent=next.place.n;

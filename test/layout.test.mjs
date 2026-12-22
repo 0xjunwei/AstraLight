@@ -37,3 +37,29 @@ test('manual spacing or missing screen dimensions keep the fallback layout',()=>
  assert.ok(!missing.physical)
  for(const b of missing.tiles)assert.ok(Number.isFinite(b.x+b.y+b.w+b.h))
 })
+
+test('offset landscape phones launch from the bottom and burst inside the top display',async()=>{
+ const {scoreShow}=await import('../public/conduct.js')
+ const {rocket}=await import('../public/night.js')
+ const group=[{id:5,aspect:2200},{id:3,aspect:2670}]
+ const pins=new Map()
+ for(const [id,x,y,w,h,a] of [[5,300,130,264,120,-.08],[3,470,330,320.4,120,.04]]){
+   const corner=(u,v)=>[(x+u*Math.cos(a)-v*Math.sin(a))/960,(y+u*Math.sin(a)+v*Math.cos(a))/540]
+   pins.set(id,{x:x/960,y:y/540,w:w/960,h:h/540,corners:[corner(-100,-40),corner(100,-40),corner(100,40),corner(-100,40)]})
+ }
+ const {tiles,ratio}=arrange(group,pins,'auto','fireworks','auto')
+ const cues=scoreShow(tiles,'fireworks',true,false)
+ const high=cues[5][0].scene,low=cues[3][0].scene
+ near(high.tilt,-.06);near(low.tilt,.06)
+ assert.deepEqual(high.panels,low.panels)
+ const W=ratio*1000
+ const inside=(b,x,y)=>x/W>b.x&&x/W<b.x+b.w&&y/1000>b.y&&y/1000<b.y+b.h
+ let diagonal=false
+ for(let i=0;i<23;i++){
+   const p=rocket(i,W,high.panels)
+   assert.ok(inside(high,p.x,p.y))
+   assert.ok(inside(low,p.x+p.dx,p.start))
+   if(Math.abs(p.dx)>8)diagonal=true
+ }
+ assert.ok(diagonal)
+})

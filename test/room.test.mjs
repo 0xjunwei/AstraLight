@@ -165,3 +165,17 @@ test('Explore can operate without corner tags after the scan',async t=>{
  scene.live=false
  await send('paint',{room,host,cues,delay:900},400)
 })
+
+test('firework geometry reaches the phone and malformed panels are rejected',async t=>{
+ const send=setup(t),{room,host}=await send('create')
+ const phone={room,token:'6'.repeat(32)}
+ const {id}=await send('join',phone)
+ const scene={kind:'fireworks',tilt:-.06,panels:[0,0,.8,.45,.2,.55,.8,.45],x:0,y:0,w:.8,h:.45,ratio:1.2}
+ const cues={[id]:[{at:0,color:'#030710',mark:false,scene}]}
+ await send('paint',{room,host,cues,delay:1000})
+ assert.deepEqual((await send('poll',phone)).cue.steps[0].scene,scene)
+ scene.tilt=3
+ await send('paint',{room,host,cues,delay:1000},400)
+ scene.tilt=0;scene.panels[2]=1.2
+ await send('paint',{room,host,cues,delay:1000},400)
+})
