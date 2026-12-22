@@ -188,7 +188,7 @@ select option{background:#101c37;color:#f6f9ff}
 @media(max-width:600px){#keys{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}#piano{padding:10px}#piano .row{gap:4px}}
 </style>
 <link rel="stylesheet" href="/director.css?v=23">
-<link rel="stylesheet" href="/sleigh.css?v=29">
+<link rel="stylesheet" href="/sleigh.css?v=30">
 </head>
 <body>
 <main>
@@ -284,6 +284,11 @@ select option{background:#101c37;color:#f6f9ff}
 <div id="visits" hidden>
 <div id="gameLine" role="status"></div>
 <div id="homes"></div>
+<div id="pipTools" hidden>
+<div class="row"><button id="alignPip" type="button">Align screens</button>
+<button id="resetPip" type="button" class="text" hidden>Reset alignment</button>
+<span id="pipStatus" role="status"></span></div>
+</div>
 <button id="playCredits" type="button">End &amp; play credits</button>
 </div>
 <div class="row gameActions">
@@ -429,5 +434,5 @@ select option{background:#101c37;color:#f6f9ff}
 </dialog>
 <dialog id="ending"><h2>End this light show?</h2><p>All screens will disconnect. You can start a new room with a different code.</p><div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="danger" id="confirmEnd">End for everyone</button></div></dialog>
 
-<script type="module" src="/host.js?v=29"></script>
+<script type="module" src="/host.js?v=30"></script>
 </body></html>

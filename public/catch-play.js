@@ -1,7 +1,7 @@
-import {drawStage,drawSanta,flightX,crossing} from './catch-art.js?v=29'
-import {drawHouse} from './house.js?v=29'
+import {drawStage,drawSanta,flightX,crossing} from './catch-art.js?v=30'
+import {drawHouse} from './house.js?v=30'
 import {drawGift} from './gift.js?v=25'
-import {canDrop,relativeGame} from './catch-plan.js?v=29'
+import {canDrop,relativeGame} from './catch-plan.js?v=30'
 import {displayMotion} from './display-motion.js?v=21'
 const clamp=x=>Math.max(0,Math.min(1,x))
 const melody='EEe-EEe-EGCDe---FFFFFEEEEDDED-G-EEe-EEe-EGCDe---FFFFFEEEGGFDC---'

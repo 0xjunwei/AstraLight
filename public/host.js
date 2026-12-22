@@ -1,4 +1,4 @@
-import {createSleigh} from './catch-desk.js?v=29'
+import {createSleigh} from './catch-desk.js?v=30'
 import {audience,crowdScore} from './director.js?v=23'
 import {playFilm,filmLength,filmSpeaker} from './film.js?v=24'
 import {flightPlan,routeViews,onstage} from './flight.js?v=14'
@@ -295,12 +295,12 @@ function render(){
  const outdated=assisted?clients.filter(p=>p.edgeVersion!==21).map(p=>num(p.id)):[]
  const warning=$('edgeNotice')
  warning.hidden=!outdated.length
- const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 29 on the join page.':''
+ const note=outdated.length?'Refresh '+outdated.join(', ')+' and tap Join the lights for movement tracking. Look for Display 30 on the join page.':''
  if(warning.textContent!==note)warning.textContent=note
  const count=active.filter(id=>pins.has(id)).length
  $('status').innerHTML='<b>'+active.length+'</b> connected &nbsp;·&nbsp; <b>'+count+'</b> mapped'+
    (moving && now()>=moving.start?' &nbsp;·&nbsp; <b>'+moving.seen+'</b> in view':'')
- const list=JSON.stringify([clients.map(p=>[p.id,p.color,pins.has(p.id)]),selected])
+ const list=JSON.stringify([clients.map(p=>[p.id,p.color,pins.has(p.id)]),selected,busy])
  if(list!==listKey){
    listKey=list;$('phones').replaceChildren()
    if(!clients.length)$('phones').textContent='Waiting for phones…'
@@ -309,6 +309,7 @@ function render(){
      dot.style.background=p.color
      button.classList.toggle('active',p.id===selected)
      button.append(dot,num(p.id)+(pins.has(p.id)?' ✓':''))
+     button.disabled=busy
      button.onclick=()=>select(p.id)
      $('phones').append(button)
    }
@@ -405,12 +406,13 @@ async function poll() {
  if(!closed)setTimeout(poll,680)
 }
 function select(id){
+ if(busy||gameDesk?.live)return
  cancel();selected=id;render()
  say('Phone '+num(id)+' is lit. '+($('mapOnly').checked?'Turn off Map only to see the camera, or click its position on the map.':'Click its screen in the room view to pin it, or choose Clear light.'))
  paint(i=>i===id?color:dark).catch(fail)
 }
 $('clearMap').onclick=()=>{blackout();pins.clear();pendingBoxes.clear();stroke=[];lastScan=null;historyFrames.length=0;render();say('Pins and path cleared. Map again when everyone is ready.')}
-$('all').onclick=()=>{cancel();if(!clients.length)return say('Join from a phone first.');paint(color).catch(fail);say('All connected screens are lit. Select another colour or clear the light.')}
+$('all').onclick=()=>{if(busy||gameDesk?.live)return;cancel();if(!clients.length)return say('Join from a phone first.');paint(color).catch(fail);say('All connected screens are lit. Select another colour or clear the light.')}
 function pick(c){
  color=c
  for(const b of $('palette').children)b.setAttribute('aria-pressed',String(b.dataset.color===color))
@@ -965,7 +967,7 @@ function showInfo(){
  if(kind==='film' && count){
    const prepared=clients.filter(p=>p.filmReady).length
    const old=clients.filter(p=>p.filmReady===undefined)
-   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 29':'')
+   $('ready').textContent=prepared+' / '+count+' video ready'+(old.length?' · Refresh '+old.slice(0,4).map(p=>num(p.id)).join(', ')+' for Display 30':'')
  }
  if(busy)return
  controlsFor(kind)
@@ -1426,7 +1428,7 @@ function boot(){
       const data=grab(w)
       return {data,key,w,h:capture.height}
     }})
- const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','29')
+ const address=new URL('/join.html',location.origin);address.searchParams.set('room',room);address.searchParams.set('v','30')
  $('room').textContent=room
  $('qr').innerHTML=$('bigqr').innerHTML=qr(address.href)
  $('joinLink').href=address.href

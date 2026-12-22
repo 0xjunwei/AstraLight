@@ -161,9 +161,10 @@ function hue(r,g,b){
   if(r===hi&&g-b>.23*d&&r-b>.72*d)return 4
   return 0
 }
-function endpoints(raw,w,h){
-  const n=w*h,mask=new Uint8Array(n),queue=new Int32Array(n),ends=[[],[]]
+function endpoints(raw,w,h,pip=false){
+  const n=w*h,mask=new Uint8Array(n),queue=new Int32Array(n),ends=pip?[[],[],[],[],[]]:[[],[]]
   for(let i=0,k=0;i<n;i++,k+=4){
+    if(pip){mask[i]=pipHue(raw[k],raw[k+1],raw[k+2]);continue}
     const v=hue(raw[k],raw[k+1],raw[k+2])
     if((v===1||v===2)&&max(raw[k],raw[k+1],raw[k+2])>=100)mask[i]=v
   }
@@ -182,9 +183,15 @@ function endpoints(raw,w,h){
       }
     }
     const cw=x1-x0+1,ch=y1-y0+1
+    if(pip){
+      if(size>=5&&cw>=2&&ch>=2&&size>=cw*ch*.25&&cw<=ch*6&&ch<=cw*4&&cw<w*.39)
+        ends[v-1].push({x:sx/size+.5,y:sy/size+.5,cw,ch,size})
+      continue
+    }
     if(size<4||cw<2||ch<2||size<cw*ch*.37||cw>ch*2.9||ch>cw*3||cw>w*.15)continue
     ends[v-1].push({x:sx/size+.5,y:sy/size+.5,cw,ch})
   }
+  if(pip)return ends.map(list=>list.sort((a,b)=>b.size-a.size).slice(0,28))
   return ends.map(list=>list.sort((a,b)=>b.cw-a.cw).slice(0,160))
 }
 export function detectHouses(raw,w,h,ids){
@@ -248,4 +255,76 @@ export function detectHouses(raw,w,h,ids){
     found.set(id,{x:(a.x+b.x)/(2*w),y:(a.y+b.y)/(2*h),w:step*9.68/w,h:(a.ch+b.ch)/(2*h),confidence})
   }
   return found
+}
+
+// Only one player carries Pip. Five large, distinct lights make it possible
+// to recover the strip from its middle even when a thumb hides either end.
+const jewels=['#ff169e','#00ecff','#ffb303','#493aff','#26ff56']
+const pipOrder=id=>id%2?[0,1,2,3,4]:[0,3,2,1,4]
+export function drawPipStrip(c,w,h,id){
+  c.save()
+  c.fillStyle='#090b21'
+  c.fillRect(0,h*.612,w,h*.186)
+  const height=min(w*.143,h*.12),width=w*.151
+  pipOrder(id).forEach((colour,i)=>{
+    const x=w*(.5+(i-2)*.18)
+    c.fillStyle=jewels[colour]
+    c.beginPath()
+    c.roundRect(x-width/2,h*.704-height/2,width,height,min(width,height)*.17)
+    c.fill()
+  })
+  c.restore()
+}
+function pipHue(r,g,b){
+  const hi=max(r,g,b),d=hi-min(r,g,b)
+  if(hi<76||d<36||d<.18*hi)return 0
+  if(r===hi&&b-g>.31*d)return 1
+  if(r===min(r,g,b)&&g-r>.60*d&&b-r>.65*d)return 2
+  if(r===hi&&g-b>.36*d)return 3
+  if(b===hi&&(hi>144||d>hi*.63)&&b-g>.65*d&&b-r>.72*d)return 4
+  if(g===hi&&g-r>.47*d&&g-b>.48*d)return 5
+  return 0
+}
+export function detectPip(raw,w,h,id,allowLegacy=true){
+  if(!Number.isInteger(id)||id<1||id>600||raw?.length!==w*h*4)return new Map()
+  const components=endpoints(raw,w,h,true)
+  const groups=pipOrder(id).map(i=>components[i])
+  let best
+  // Fit the known equally spaced sequence in either direction. Anchor on
+  // well-separated centres so a one-pixel shift doesn't amplify too far.
+  for(let i=0;i<3;i++)for(let j=i+2;j<5;j++){
+    for(const a of groups[i])for(const b of groups[j]){
+      const dx=(b.x-a.x)/(j-i),dy=(b.y-a.y)/(j-i),step=Math.hypot(dx,dy)
+      if(step<4||step>w*.34||Math.abs(dx)<step*.25)continue
+      const good=p=>p.size>step*step*.07&&p.size<step*step*1.44&&
+        max(p.cw,p.ch)<step*1.74&&max(p.cw,p.ch)>step*.34
+      if(!good(a)||!good(b))continue
+      let n=0,sx=0,sy=0,sk=0,sk2=0,sxk=0,syk=0,err=0,area=0
+      for(let k=0;k<5;k++){
+        const x=a.x+dx*(k-i),y=a.y+dy*(k-i)
+        let picked,dist=.34*step
+        for(const p of groups[k]){
+          if(Math.abs(p.x-x)>dist||Math.abs(p.y-y)>dist||!good(p))continue
+          const r=Math.hypot(p.x-x,p.y-y)
+          if(r<dist){picked=p;dist=r}
+        }
+        if(!picked)continue
+        n++;sx+=picked.x;sy+=picked.y;sk+=k;sk2+=k*k
+        sxk+=picked.x*k;syk+=picked.y*k;err+=dist/step;area+=picked.size
+      }
+      if(n<4)continue
+      const denom=n*sk2-sk*sk,vx=(sxk*n-sk*sx)/denom,vy=(syk*n-sk*sy)/denom
+      const x=(sx+(2*n-sk)*vx)/n,y=(sy+(2*n-sk)*vy)/n
+      const length=Math.hypot(vx,vy)
+      const mirrored=vx<0,tilt=mirrored?Math.atan2(-vy,-vx):Math.atan2(vy,vx)
+      const confidence=.99-(5-n)*.12-err*.1
+      if(!best||confidence>best.confidence)best={x:x/w,y:y/h,w:length*4.84/w,
+        h:area/(n*length*.84*h),confidence,tilt,mirrored,lights:n}
+    }
+  }
+  if(best)return new Map([[id,best]])
+  if(!allowLegacy)return new Map()
+  const legacy=detectHouses(raw,w,h,[id])
+  if(legacy.has(id))Object.assign(legacy.get(id),{tilt:0,mirrored:false})
+  return legacy
 }

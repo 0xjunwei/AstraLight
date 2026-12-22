@@ -242,3 +242,17 @@ test('the chase owns a single thief, rejects stale packets, and schedules one en
  roles[1][0].scene.role='house'
  await call('paint',{...owner,cues:roles,delay:0},400)
 })
+
+test('A stray gold identification cue cannot replace a chase, but blackout releases the guard',async t=>{
+ const {call,owner,phone}=await setup(t)
+ const scenes={1:step('stage',{chase:true}),2:step('stage',{chase:true}),3:step('house',{chase:true})}
+ const {rev}=await call('paint',{...owner,cues:scenes,delay:0})
+ const gold={...owner,cues:{1:[{at:0,color:'#ffce54',mark:false}]},delay:0}
+ await call('paint',gold,409)
+ const p=await call('poll',phone(1))
+ assert.equal(p.rev,rev)
+ assert.equal(p.cue.steps[0].scene.chase,true)
+ await call('paint',{...owner,cues:{},delay:0})
+ await call('paint',gold)
+ assert.equal((await call('poll',phone(1))).cue.steps[0].color,'#ffce54')
+})

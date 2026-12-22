@@ -1,5 +1,5 @@
-import {drawStage,drawSanta} from './catch-art.js?v=29'
-import {drawHouse} from './house.js?v=29'
+import {drawStage,drawSanta} from './catch-art.js?v=30'
+import {drawHouse,drawPipStrip} from './house.js?v=30'
 
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n))
 export const pursuitStart=()=>({x:.12,y:.43,u:.86,v:.38,lock:0,live:false,seq:0,finish:0,at:0})
@@ -14,6 +14,37 @@ export function aim(p,geometry){
  const x=a.start+a.span*(.5+(p.x-a.x)/a.w)
  const y=a.top+a.height*(.5+(p.y-a.y)/a.h)
  return {x:clamp(x),y:clamp(y)}
+}
+
+// Never interpolate the target from the initial placeholder or an old
+// position on reacquisition. Confirm new tracks on two independent frames.
+export function pipTrack(){
+ let last=null,candidate=null
+ const nearby=(a,b,dt)=>a.mirrored===b.mirrored&&
+   Math.max(a.w/b.w,b.w/a.w)<1.85&&
+   Math.hypot(a.x-b.x,a.y-b.y)<Math.min(.37,.045+Math.max(a.w,b.w)*.55+dt*.00125)
+ return (p,t)=>{
+   if(!p||!Number.isFinite(p.x+p.y+p.w)||p.w<=0||p.confidence<.77){
+     candidate=null
+     return null
+   }
+   const current=last&&t-last.at<300&&nearby(last,p,t-last.at)
+   if(!current){
+     const confirmed=candidate&&t>candidate.at&&t-candidate.at<550&&
+       nearby(candidate,p,t-candidate.at)&&(candidate.lights===5||p.lights===5)
+     candidate={...p,at:t}
+     if(!confirmed)return null
+   }
+   candidate=null
+   last={...p,at:t}
+   return p
+ }
+}
+
+export function pipCentre(p,aspect,ratio){
+ const width=p.w/.8712,height=width*ratio/Math.max(.3,(aspect||500)/1000)
+ const tilt=p.tilt||0
+ return {...p,x:p.x+.204*height*Math.sin(tilt)/ratio,y:p.y-.204*height*Math.cos(tilt),w:width,h:height}
 }
 
 // Time advances only with a fresh phone observation. An absence never
@@ -39,11 +70,15 @@ function title(c,w,h,y,size,text,color='#fff4cd'){
  c.fillText(text,w/2,h*y,.9*w)
 }
 function gauge(c,w,h,y,l,lock){
- c.fillStyle='#071327d9';c.beginPath();c.roundRect((w-l)/2,h*y,l,h*.018,h*.009);c.fill()
- if(lock){c.fillStyle='#ffcc5a';c.beginPath();c.roundRect((w-l)/2,h*y,l*lock,h*.018,h*.009);c.fill()}
+ const fill=Number.isFinite(lock)?clamp(lock):0
+ c.save()
+ c.setTransform(1,0,0,1,0,0)
+ c.fillStyle='#071327d9';c.fillRect((w-l)/2,h*y,l,h*.013)
+ c.fillStyle='#83f5eb';c.fillRect((w-l)/2,h*y,l*fill,h*.013)
+ c.restore()
 }
 export function drawRunner(c,w,h,id,t,q,pip){
- // Reuse the calibrated window row for the camera's ID and location.
+ // Keep the tracking strip stationary while Pip bounces.
  drawHouse(c,w,h,id,t)
  const u=Math.min(w,h),d=Math.min(w*.92,h*.518)
  const grad=c.createLinearGradient(0,0,0,h*.65)
@@ -58,6 +93,7 @@ export function drawRunner(c,w,h,id,t,q,pip){
  }
  title(c,w,h,.082,.074*u,'PIP • GIFT THIEF')
  c.fillStyle='#100f2c';c.fillRect(0,.793*h,w,.21*h)
+ drawPipStrip(c,w,h,id)
  title(c,w,h,.855,.057*u,q.finish?'Caught!':q.lock>0?'MOVE!':q.live?'Keep moving':'Face the camera')
  gauge(c,w,h,.918,w*.7,q.lock)
 }
@@ -72,6 +108,9 @@ export function playChase({canvas,scene,id,start,game,now,note,arrive}){
  const pip=new Image()
  if(runner)pip.src='/pip.webp?v=29'
  let frame,last=-100,pose=pursuitStart(),started=false,buzzed=false,lastNote=-1,blocked=false,beat=-1
+ // Clear the previous cue immediately, including the sync countdown.
+ ctx.setTransform(1,0,0,1,0,0)
+ ctx.fillStyle='#080f26';ctx.fillRect(0,0,canvas.width,canvas.height)
  canvas.hidden=false
  function draw(stamp){
    frame=requestAnimationFrame(draw)
@@ -119,15 +158,19 @@ export function playChase({canvas,scene,id,start,game,now,note,arrive}){
      return
    }
    const view=scene.fitStage?{...scene,ratio:W/H}:scene
-   for(const a of ['x','y','u','v','lock'])pose[a]+=(q[a]-pose[a])*mix
+   if(!pose.live&&q.live){pose.u=q.u;pose.v=q.v}
+   for(const a of ['x','y','u','v','lock']){
+     const follow=a==='u'||a==='v'?1-(1-mix)**2:mix
+     if(Number.isFinite(q[a]))pose[a]+=(clamp(q[a])-pose[a])*follow
+   }
    if(q.finish&&end>=-650){
      pose.x=pose.u=q.u;pose.y=pose.v=q.v
    }
-   pose.scale=clamp(-end/570)
-   pose.portal=clamp((end+640)/330)*clamp(1-end/1550)
-   pose.live=q.live&&end<0
+   pose.scale=q.finish?clamp(-end/570):1
+   pose.portal=q.finish?clamp((end+640)/330)*clamp(1-end/1550):0
+   pose.live=q.live&&end<0&&(!q.at||t-q.at<550||q.finish>0)
    if(Math.abs(q.u-q.x)>.014)pose.face=Math.sign(q.u-q.x)
-   pose.dir=(pose.dir??1)+((pose.face||1)-(pose.dir??1))*mix
+   pose.dir=pose.face||1
    drawStage(ctx,W,H,view,elapsed,{chase:pose})
    if(q.finish)return
    const b=Math.floor(elapsed/310)

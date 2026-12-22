@@ -108,20 +108,21 @@ export function drawSanta(c,x,y,width,dir,ms,tilt=0,chasing=false){
   c.save()
   c.translate(x,y)
   c.rotate(tilt+.049*cos(t*1.16)*dir)
-  if(Math.abs(dir)<.98){
+  if(!chasing&&Math.abs(dir)<.98){
     const light=1-Math.abs(dir)
     glow(c,0,0,width*.52,'#ffbd6a90')
     c.fillStyle='#fff4b8';sparkle(c,0,0,width*.28*light)
   }
-  c.scale(dir,1)
-  glow(c,-.2*width,0,width*.5,'#ffb547aa')
+  // Avoid near-singular transforms when reversing mid-chase.
+  c.scale(chasing?(dir<0?-1:1):dir,1)
+  if(!chasing)glow(c,-.2*width,0,width*.5,'#ffb547aa')
   c.save()
   const opacity=c.globalAlpha
   c.scale(width/800,width/800)
   for(let i=0;i<73;i++){
     const z=(i/73+t*.79)%1,a=i*2.41
     const px=-310-600*z,py=72+sin(a+z*5)*88*z+72*z*z
-    c.fillStyle=i%3?'#ffdd70':'#fffbd9'
+    c.fillStyle=chasing?(i%3?'#77eaff':'#ffffff'):(i%3?'#ffdd70':'#fffbd9')
     c.globalAlpha=opacity*(1-z)*.95
     sparkle(c,px,py,(i%7===0?16:6)*(1-z*.7))
   }
@@ -193,26 +194,26 @@ export function drawStage(ctx,width,height,scene,ms,game){
     if(live){
       const tx=u*W,ty=v*1000
       ctx.save();ctx.lineWidth=5;ctx.lineCap='round';ctx.setLineDash([3,27])
-      ctx.lineDashOffset=-ms/20;ctx.strokeStyle='#ffe092dd'
+      ctx.lineDashOffset=-ms/20;ctx.strokeStyle='#a9f7ffac'
       ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(tx,ty);ctx.stroke()
       ctx.restore()
-      glow(ctx,tx,ty,148,'#ffd264aa')
-      ctx.fillStyle='#fff4bc';sparkle(ctx,tx,ty,38+5*sin(ms/90))
+      ctx.fillStyle='#eaffff';sparkle(ctx,tx,ty,38+5*sin(ms/90))
       ctx.lineWidth=9;ctx.strokeStyle='#ffffff63';ctx.beginPath();ctx.arc(tx,ty,73,0,tau);ctx.stroke()
       ctx.strokeStyle='#76ffdd';ctx.beginPath();ctx.arc(tx,ty,73,-tau/4,tau*(lock-.25));ctx.stroke()
     }
     if(portal>0){
       const tx=u*W,ty=v*1000
       ctx.save();ctx.globalAlpha=portal
-      glow(ctx,tx,ty,250,'#ffba3f98')
+      ctx.beginPath();ctx.arc(tx,ty,82*portal,0,tau)
+      ctx.strokeStyle='#8cecff';ctx.lineWidth=5;ctx.stroke()
       for(let j=0;j<32;j++){
         const a=j*2.4+ms*.002,r=45+((j*31+ms*.12)%145)
-        ctx.fillStyle=j%3?'#ffe28c':'#fff7e8'
+        ctx.fillStyle=j%3?'#86edff':'#ffffff'
         sparkle(ctx,tx+r*cos(a),ty+r*sin(a),5+j%10)
       }
       ctx.restore()
     }
-    if(scale>0)drawSanta(ctx,sx,sy,min(690,.64*W)*scale,dir??1,ms,0,true)
+    if(scale>.015)drawSanta(ctx,sx,sy,min(690,.64*W)*sat(scale),dir??1,ms,0,true)
     ctx.restore();return
   }
   const p=stagePose(scene,ms,game)

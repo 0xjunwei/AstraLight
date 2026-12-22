@@ -15,7 +15,7 @@ const windowMs=5500
 // Keep bit 0 for piano readiness and expose the edge protocol separately.
 const edgeFlag=2,filmClient=4,filmBuffered=8,catchClient=16,verticalClient=32,chaseClient=64,handsetClient=128
 function clientCapabilities(value:number){
-  return {isHandset:value>=0&&(value&chaseClient)?!!(value&handsetClient):undefined,chaseReady:value>=0&&!!(value&chaseClient),verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
+  return {isHandset:value>=0&&(value&(handsetClient|chaseClient))?!!(value&handsetClient):undefined,chaseReady:value>=0&&!!(value&chaseClient),verticalReady:value>=0&&!!(value&verticalClient),catchReady:value>=0&&!!(value&catchClient),piano:value<0?-1:(value&1),edgeVersion:value>=0&&(value&edgeFlag)?21:0,
     filmReady:value>=0&&(value&filmClient)?!!(value&filmBuffered):undefined}
 }
 
@@ -270,7 +270,7 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
     }
     const sound=body.sound===true?1:0
     const film=typeof body.filmReady==='boolean'?filmClient|(body.filmReady?filmBuffered:0):0
-    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===29?chaseClient|(body.isHandset===true?handsetClient:0):0)|(body.verticalReady===true?verticalClient:0):0
+    const catching=body.catchReady===true?catchClient|(body.chaseReady===true&&body.chaseVersion===30?chaseClient:0)|(body.isHandset===true?handsetClient:0)|(body.verticalReady===true?verticalClient:0):0
     const piano=typeof body.piano==='boolean'||catching?(Number(body.piano===true)|film|catching|(body.edgeVersion===21?edgeFlag:0)):-1
     const aspect=Number.isInteger(body.aspect)?Math.min(3200,Math.max(300,body.aspect)):0
     if(act==='join'){
@@ -445,7 +445,12 @@ export async function relay(request:Request,db:D1Database):Promise<Response>{
       state=JSON.stringify({game,bells:entries.some(([,steps])=>!!steps[0].bells)})
     }
     const start=body.delay===0&&state==='{}'?0:Date.now()+body.delay
-    const rev=await db.prepare("UPDATE rooms SET drift=?,cues=?,starts=?,rev=rev+1 WHERE code=? AND owner=? RETURNING rev").bind(state,JSON.stringify(cues),start,room,host).first<{rev:number}>()
+    // A manual identification colour, even from a second or stale desk,
+    // cannot overwrite a running game. Blackout and show changes still work.
+    const solid=entries.some(([,steps])=>steps.length===1&&!steps[0].scene&&steps[0].color!==off.color)
+    const guard=solid?" AND json_extract(drift,'$.game') IS NULL":""
+    const rev=await db.prepare("UPDATE rooms SET drift=?,cues=?,starts=?,rev=rev+1 WHERE code=? AND owner=?"+guard+" RETURNING rev").bind(state,JSON.stringify(cues),start,room,host).first<{rev:number}>()
+    if(!rev&&solid)return fail('Stop the game before lighting a device.',409)
     if(!rev)return closed()
     return respond({rev:rev.rev,start})
   }
